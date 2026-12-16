@@ -1,0 +1,118 @@
+package br.org.vnaacessivel
+
+import br.org.vnaacessivel.device.SimulatedTransport
+import br.org.vnaacessivel.device.TransportException
+import br.org.vnaacessivel.device.TransportTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SimulatedTransportTest {
+
+    private fun command(transport: SimulatedTransport, text: String): String {
+        transport.resetInputBuffer()
+        transport.write((text + "\r").toByteArray(Charsets.US_ASCII))
+        return String(
+            transport.readUntil("ch>".toByteArray(), 1.0),
+            Charsets.US_ASCII,
+        ).replace("ch>", "")
+            .lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
+    }
+
+    @Test
+    fun identifiesAsSimulator() {
+        val transport = SimulatedTransport()
+        transport.open()
+        val info = command(transport, "info")
+        assertTrue(info.contains("NanoVNA (simulado)"))
+        assertTrue(info.contains("50k ~ 1.5GHz"))
+        assertEquals("1.2.44-sim", command(transport, "version"))
+        assertTrue(command(transport, "help").contains("scan"))
+        assertEquals("SIM0001", command(transport, "SN"))
+    }
+
+    @Test
+    fun respondsToSweepFrequenciesAndData() {
+        val transport = SimulatedTransport()
+        transport.open()
+        assertEquals("", command(transport, "sweep 3000000 30000000 11"))
+        val frequencies = command(transport, "frequencies").split("\n")
+        assertEquals(11, frequencies.size)
+        assertEquals("3000000", frequencies.first())
+        assertEquals("30000000", frequencies.last())
+        val data = command(transport, "data 0").split("\n")
+        assertEquals(11, data.size)
+    }
+
+    @Test
+    fun calibrationStateMachine() {
+        val transport = SimulatedTransport()
+        transport.open()
+        assertEquals("load open short thru cal'ed", command(transport, "cal"))
+        assertTrue(command(transport, "cal reset").contains("reset"))
+        assertTrue(command(transport, "cal open").contains("Open"))
+        assertTrue(command(transport, "cal short").contains("Short"))
+        assertTrue(command(transport, "cal load").contains("Load"))
+        assertTrue(command(transport, "cal done").contains("cal'ed"))
+        assertTrue(command(transport, "cal on").contains("enabled"))
+        assertTrue(command(transport, "cal off").contains("disabled"))
+        assertTrue(command(transport, "cal isoln").contains("Isolation"))
+        assertTrue(command(transport, "cal thru").contains("Thru"))
+        assertEquals("Command not recognised.", command(transport, "cal inventado"))
+    }
+
+    @Test
+    fun saveAndRecallValidateSlots() {
+        val transport = SimulatedTransport()
+        transport.open()
+        assertTrue(command(transport, "save 0").contains("slot 0"))
+        assertTrue(command(transport, "recall 0").contains("slot 0"))
+        assertEquals("Save slot must be 0-4.", command(transport, "save 5"))
+        assertEquals("Recall slot must be 0-4.", command(transport, "recall 9"))
+        assertEquals("Command not recognised.", command(transport, "save abc"))
+    }
+
+    @Test
+    fun closedTransportRejectsCommands() {
+        val transport = SimulatedTransport()
+        assertThrows(TransportException::class.java) {
+            transport.write("info\r".toByteArray())
+        }
+        transport.open()
+        transport.simulateDisconnect()
+        assertFalse(transport.isOpen)
+        assertThrows(TransportException::class.java) {
+            transport.readUntil("ch>".toByteArray(), 1.0)
+        }
+    }
+
+    @Test
+    fun injectedTimeoutAndCustomErrorsWork() {
+        val failing = SimulatedTransport(failCommands = listOf("info"))
+        failing.open()
+        assertThrows(TransportTimeout::class.java) {
+            command(failing, "info")
+        }
+        val erroring = SimulatedTransport(errorCommands = mapOf("info" to "Falha simulada"))
+        erroring.open()
+        assertEquals("Falha simulada", command(erroring, "info"))
+    }
+
+    @Test
+    fun scanRejectsOutOfRangePoints() {
+        val transport = SimulatedTransport()
+        transport.open()
+        assertEquals(
+            "sweep points exceeds range 11 -201",
+            command(transport, "scan 1000000 2000000 5 7"),
+        )
+        val lines = command(transport, "scan 1000000 2000000 11 7").split("\n")
+        assertEquals(11, lines.size)
+        assertEquals(5, lines.first().split(" ").size)
+    }
+}

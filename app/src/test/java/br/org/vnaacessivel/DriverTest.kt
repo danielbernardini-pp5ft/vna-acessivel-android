@@ -1,0 +1,363 @@
+package br.org.vnaacessivel
+
+import br.org.vnaacessivel.device.DeviceException
+import br.org.vnaacessivel.device.DeviceIdentityHint
+import br.org.vnaacessivel.device.NanoVna
+import br.org.vnaacessivel.device.OperationCancelledException
+import br.org.vnaacessivel.device.SimulatedTransport
+import br.org.vnaacessivel.device.Transport
+import br.org.vnaacessivel.device.TransportException
+import br.org.vnaacessivel.device.TransportTimeout
+import br.org.vnaacessivel.domain.SweepConfig
+import java.util.concurrent.atomic.AtomicBoolean
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DriverTest {
+
+    @Test
+    fun connectIdentifiesSimulatedDevice() {
+        val driver = NanoVna(SimulatedTransport())
+        val info = driver.connect()
+        assertEquals("NanoVNA (simulado)", info.model)
+        assertEquals("1.2.44-sim", info.firmware)
+        assertEquals("SIM0001", info.serial)
+        assertTrue(info.identified)
+        val caps = driver.capabilities
+        assertEquals(50_000L, caps.minFrequencyHz)
+        assertEquals(1_500_000_000L, caps.maxFrequencyHz)
+        assertEquals(11, caps.minPoints)
+        assertEquals(201, caps.maxPoints)
+        assertTrue(caps.supportsScan)
+        assertTrue(caps.supportsS21)
+        assertTrue(caps.supportsCalStatus)
+        assertFalse(caps.validated)
+        assertTrue(caps.notes.isNotEmpty())
+        driver.disconnect()
+    }
+
+    @Test
+    fun scanReturnsPointsAndResonance() {
+        val transport = SimulatedTransport()
+        val driver = NanoVna(transport)
+        driver.connect()
+        val config = SweepConfig(3_000_000, 30_000_000, 21)
+        val progress = mutableListOf<String>()
+        val points = driver.scan(config, { progress.add(it) })
+        assertEquals(21, points.size)
+        assertEquals(3_000_000L, points.first().frequencyHz)
+        assertEquals(30_000_000L, points.last().frequencyHz)
+        assertTrue(points.all { it.s21 != null })
+        assertTrue(points.zipWithNext().all { it.first.frequencyHz <= it.second.frequencyHz })
+        assertTrue(progress.isNotEmpty())
+        assertTrue(transport.calls.any { it.startsWith("scan 3000000 30000000 21 7") })
+    }
+
+    @Test
+    fun scanFallsBackToSweepAndData() {
+        val transport = SimulatedTransport(
+            errorCommands = mapOf("scan " to "Command not recognised.")
+        )
+        val driver = NanoVna(transport)
+        driver.connect()
+        val points = driver.scan(SweepConfig(3_000_000, 30_000_000, 11))
+        assertEquals(11, points.size)
+        assertTrue(transport.calls.contains("sweep 3000000 30000000 11"))
+        assertTrue(transport.calls.contains("frequencies"))
+        assertTrue(transport.calls.contains("data 0"))
+    }
+
+    @Test
+    fun scanWithoutConnectionFails() {
+        val driver = NanoVna(SimulatedTransport())
+        val error = assertThrows(DeviceException::class.java) {
+            driver.scan(SweepConfig(3_000_000, 30_000_000, 11))
+        }
+        assertTrue(error.message!!.contains("Conecte o equipamento"))
+    }
+
+    @Test
+    fun scanCanBeCancelledBeforeStart() {
+        val driver = NanoVna(SimulatedTransport())
+        driver.connect()
+        val cancel = AtomicBoolean(true)
+        assertThrows(OperationCancelledException::class.java) {
+            driver.scan(SweepConfig(3_000_000, 30_000_000, 11), null, cancel)
+        }
+    }
+
+    @Test
+    fun scanRejectsPointsOutsideCapabilities() {
+        val driver = NanoVna(SimulatedTransport())
+        driver.connect()
+        assertThrows(DeviceException::class.java) {
+            driver.scan(SweepConfig(3_000_000, 30_000_000, 10))
+        }
+        assertThrows(DeviceException::class.java) {
+            driver.scan(SweepConfig(3_000_000, 30_000_000, 202))
+        }
+        assertThrows(DeviceException::class.java) {
+            driver.scan(SweepConfig(10, 30_000, 11))
+        }
+        assertThrows(DeviceException::class.java) {
+            driver.scan(SweepConfig(30_000_000, 2_000_000_000, 11))
+        }
+    }
+
+    @Test
+    fun scanRejectsIncompleteOrInvalidResponses() {
+        val incomplete = ScriptedTransport(
+            responses = mutableListOf(
+                "info" to "Model: NanoVNA-H4\nFrequency: 50k ~ 1.5GHz",
+                "version" to "1.2.44",
+                "help" to "scan sweep cal",
+                "sweep" to "",
+                "SN" to "1",
+                "scan 1000000 2000000 3 7" to "1000000 0.1 0.0\n2000000 0.2 0.0",
+            )
+        )
+        val driver = NanoVna(incomplete)
+        driver.connect()
+        val error = assertThrows(DeviceException::class.java) {
+            driver.scan(SweepConfig(1_000_000, 2_000_000, 3))
+        }
+        assertTrue(error.message!!.contains("Varredura incompleta"))
+
+        val malformed = ScriptedTransport(
+            responses = mutableListOf(
+                "info" to "Model: NanoVNA-H4",
+                "version" to "1.2.44",
+                "help" to "scan",
+                "sweep" to "",
+                "SN" to "1",
+                "scan 1000000 2000000 2 7" to "texto invalido",
+            )
+        )
+        val driver2 = NanoVna(malformed)
+        driver2.connect()
+        val error2 = assertThrows(DeviceException::class.java) {
+            driver2.scan(SweepConfig(1_000_000, 2_000_000, 2))
+        }
+        assertTrue(error2.message!!.contains("varredura"))
+    }
+
+    @Test
+    fun connectTimeoutOnAllCommandsRaisesDeviceError() {
+        val transport = SimulatedTransport(failCommands = listOf(""))
+        val driver = NanoVna(transport)
+        val error = assertThrows(DeviceException::class.java) { driver.connect() }
+        assertTrue(error.message!!.contains("NanoVNA compatível"))
+        assertFalse(transport.isOpen)
+    }
+
+    @Test
+    fun calibrationSequenceWorks() {
+        val transport = SimulatedTransport()
+        val driver = NanoVna(transport)
+        driver.connect()
+        assertTrue(driver.readCalStatus().contains("cal'ed"))
+        assertTrue(driver.calReset().contains("reset", ignoreCase = true))
+        assertTrue(driver.calOpen().contains("Open", ignoreCase = true))
+        assertTrue(driver.calShort().contains("Short", ignoreCase = true))
+        assertTrue(driver.calLoad().contains("Load", ignoreCase = true))
+        assertTrue(driver.calThru().contains("Thru", ignoreCase = true))
+        assertTrue(driver.calIsolation().contains("Isolation", ignoreCase = true))
+        val done = driver.calDone()
+        assertTrue(done.contains("cal'ed"))
+        assertTrue(driver.calOn().contains("enabled", ignoreCase = true))
+        assertTrue(driver.calOff().contains("disabled", ignoreCase = true))
+        assertTrue(driver.saveCalibration(0).contains("slot 0"))
+        assertTrue(driver.loadCalibration(0).contains("slot 0"))
+        val calls = transport.calls
+        assertTrue(calls.containsAll(listOf(
+            "cal", "cal reset", "cal open", "cal short", "cal load",
+            "cal thru", "cal isoln", "cal done", "cal on", "cal off",
+            "save 0", "recall 0",
+        )))
+    }
+
+    @Test
+    fun calibrationRejectsInvalidSlots() {
+        val driver = NanoVna(SimulatedTransport())
+        driver.connect()
+        assertThrows(DeviceException::class.java) { driver.saveCalibration(-1) }
+        assertThrows(DeviceException::class.java) { driver.saveCalibration(5) }
+        assertThrows(DeviceException::class.java) { driver.loadCalibration(99) }
+    }
+
+    @Test
+    fun applySweepConfigWorksAndValidates() {
+        val transport = SimulatedTransport()
+        val driver = NanoVna(transport)
+        assertThrows(DeviceException::class.java) {
+            driver.applySweepConfig(SweepConfig(3_000_000, 30_000_000, 11))
+        }
+        driver.connect()
+        driver.applySweepConfig(SweepConfig(3_000_000, 30_000_000, 11))
+        assertTrue(transport.calls.contains("sweep 3000000 30000000 11"))
+        assertThrows(DeviceException::class.java) {
+            driver.applySweepConfig(SweepConfig(3_000_000, 2_000_000_000, 11))
+        }
+    }
+
+    @Test
+    fun driverParsesInfoTexts() {
+        assertEquals("NanoVNA-H 4", NanoVna.parseModel("Model: NanoVNA-H 4"))
+        assertEquals("H4", NanoVna.parseModel("Board: H4"))
+        assertNull(NanoVna.parseModel("sem modelo"))
+
+        assertEquals(50_000L to 1_500_000_000L,
+            NanoVna.parseFrequencyRange("Frequency: 50k ~ 1.5GHz"))
+        assertEquals(50_000L to 1_500_000_000L,
+            NanoVna.parseFrequencyRange("Frequency: 50k-1.5GHz"))
+        assertEquals(50_000L to 1_500_000_000L,
+            NanoVna.parseFrequencyRange("Frequency: 50k to 1.5GHz"))
+        assertEquals(50_000L to 1_500_000_000L,
+            NanoVna.parseFrequencyRange("Frequency: 50 kHz a 1.5 GHz"))
+        assertEquals(null to null,
+            NanoVna.parseFrequencyRange("Model: algo"))
+
+        assertEquals("", NanoVna.parseSerial("Command not recognised."))
+        assertEquals("ABC123", NanoVna.parseSerial("SN: ABC123"))
+    }
+
+    @Test
+    fun deviceWithoutNanoVnaAnswersIsRejected() {
+        val transport = ScriptedTransport(
+            responses = mutableListOf(
+                "info" to "",
+                "version" to "",
+                "help" to "",
+                "sweep" to "",
+                "SN" to "",
+            )
+        )
+        val driver = NanoVna(transport)
+        val error = assertThrows(DeviceException::class.java) { driver.connect() }
+        assertTrue(error.message!!.contains("NanoVNA compatível"))
+    }
+
+    @Test
+    fun identifyUsesUsbModelFallbackAndToleratesMissingInfo() {
+        val simulated = SimulatedTransport(
+            errorCommands = mapOf("info" to "Command not recognised."),
+        )
+        val transport = object : Transport by simulated, DeviceIdentityHint {
+            override val fallbackModel: String = "NanoVNA-H"
+        }
+        val driver = NanoVna(transport)
+        val info = driver.connect()
+        assertEquals("NanoVNA-H", info.model)
+        assertEquals("1.2.44-sim", info.firmware)
+        assertTrue(info.identified)
+        driver.disconnect()
+    }
+
+    @Test
+    fun identifyFailsWhenDeviceDoesNotAnswerNanoVnaCommands() {
+        val transport = object : Transport {
+            override var isOpen: Boolean = false
+            override fun open() { isOpen = true }
+            override fun close() { isOpen = false }
+            override fun write(data: ByteArray) {}
+            override fun readUntil(marker: ByteArray, timeoutSeconds: Double): ByteArray =
+                "ch>".toByteArray(Charsets.US_ASCII)
+            override fun resetInputBuffer() {}
+        }
+        val driver = NanoVna(transport)
+        val error = assertThrows(DeviceException::class.java) { driver.connect() }
+        assertTrue(error.message!!.contains("NanoVNA compatível"))
+        assertFalse(driver.capabilities.validated)
+    }
+
+    @Test
+    fun serializedOperationsRunInOrder() {
+        val transport = SimulatedTransport()
+        val driver = NanoVna(transport)
+        driver.connect()
+        val threads = (1..4).map { index ->
+            Thread {
+                runCatching { driver.saveCalibration(index % 5) }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        val saves = transport.calls.filter { it.startsWith("save ") }
+        assertEquals(4, saves.size)
+    }
+
+    @Test
+    fun diagnosticCommandIsReadOnly() {
+        val transport = SimulatedTransport()
+        val driver = NanoVna(transport)
+        driver.connect()
+        assertNotNull(driver.diagnosticCommand("cal"))
+        assertTrue(transport.calls.contains("cal"))
+    }
+
+    @Test
+    fun transportErrorDuringCommandMarksDisconnected() {
+        val transport = object : Transport {
+            override var isOpen: Boolean = true
+            override fun open() {}
+            override fun close() { isOpen = false }
+            override fun write(data: ByteArray) {
+                if (String(data).startsWith("cal")) {
+                    throw TransportException("Equipamento desconectado.")
+                }
+            }
+            override fun readUntil(marker: ByteArray, timeoutSeconds: Double): ByteArray =
+                "Model: NanoVNA-H4\r\nch>".toByteArray()
+
+            override fun resetInputBuffer() {}
+        }
+        val driver = NanoVna(transport)
+        driver.connect()
+        assertThrows(DeviceException::class.java) { driver.calReset() }
+        assertThrows(DeviceException::class.java) {
+            driver.scan(SweepConfig(1_000_000, 2_000_000, 2))
+        }
+    }
+
+    private class ScriptedTransport(
+        val responses: MutableList<Pair<String, String>>,
+    ) : Transport {
+        private var open = false
+        private var pending = ByteArray(0)
+        override val isOpen: Boolean
+            get() = open
+
+        override fun open() {
+            open = true
+            pending = "ch>".toByteArray()
+        }
+
+        override fun close() {
+            open = false
+        }
+
+        override fun write(data: ByteArray) {
+            if (!open) throw TransportException("Equipamento desconectado.")
+            val command = String(data).trim()
+            val index = responses.indexOfFirst { it.first == command }
+            val response = if (index >= 0) responses.removeAt(index).second else ""
+            pending = (response + "\r\nch>").toByteArray(Charsets.US_ASCII)
+        }
+
+        override fun readUntil(marker: ByteArray, timeoutSeconds: Double): ByteArray {
+            if (pending.isEmpty()) throw TransportTimeout("Tempo esgotado aguardando resposta simulada.")
+            val result = pending
+            pending = ByteArray(0)
+            return result
+        }
+
+        override fun resetInputBuffer() {
+            pending = ByteArray(0)
+        }
+    }
+}

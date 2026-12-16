@@ -1,0 +1,500 @@
+package br.org.vnaacessivel.device
+
+import br.org.vnaacessivel.domain.Complex
+import br.org.vnaacessivel.domain.DeviceCapabilities
+import br.org.vnaacessivel.domain.DeviceInfo
+import br.org.vnaacessivel.domain.SweepConfig
+import br.org.vnaacessivel.domain.SweepPoint
+import br.org.vnaacessivel.domain.sortPoints
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
+
+class NanoVna(
+    private val transport: Transport,
+    private val defaultTimeout: Double = DEFAULT_TIMEOUT,
+) : Device {
+
+    private var currentInfo = DeviceInfo()
+    private var currentCapabilities = DeviceCapabilities()
+    private var connected = false
+
+    override val capabilities: DeviceCapabilities
+        get() = currentCapabilities
+
+    override val info: DeviceInfo
+        get() = currentInfo
+
+    override fun connect(): DeviceInfo {
+        transport.open()
+        connected = true
+        try {
+            currentInfo = identify()
+        } catch (exc: Exception) {
+            connected = false
+            try {
+                transport.close()
+            } catch (_: Exception) {
+            }
+            throw exc
+        }
+        return currentInfo
+    }
+
+    override fun disconnect() {
+        connected = false
+        try {
+            transport.close()
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    fun identify(): DeviceInfo {
+        // Modelos e firmwares diferentes podem não ter todos os comandos de
+        // identificação. Tenta cada um sem impedir a conexão dos demais.
+        val infoText = try {
+            command("info")
+        } catch (_: VnaException) {
+            ""
+        }
+        val versionText = try {
+            command("version")
+        } catch (_: VnaException) {
+            ""
+        }
+        val helpText = try {
+            command("help")
+        } catch (_: VnaException) {
+            ""
+        }
+        val currentSweep = try {
+            command("sweep")
+        } catch (_: VnaException) {
+            ""
+        }
+        val serialNumber = try {
+            command("SN")
+        } catch (_: VnaException) {
+            ""
+        }
+        val identified = infoText.isNotEmpty() || versionText.isNotEmpty() || helpText.isNotEmpty()
+        if (!identified) {
+            connected = false
+            try {
+                transport.close()
+            } catch (_: Exception) {
+            }
+            throw DeviceException(
+                "O equipamento USB não respondeu aos comandos de um NanoVNA compatível."
+            )
+        }
+        val fallbackModel = (transport as? DeviceIdentityHint)?.fallbackModel
+        val model = parseModel(infoText)
+            ?: fallbackModel?.takeIf { it.isNotBlank() }
+            ?: "desconhecido"
+        val firmware = firstLine(versionText) ?: "desconhecido"
+        currentInfo = DeviceInfo(
+            model = model,
+            firmware = firmware,
+            serial = parseSerial(serialNumber),
+            infoText = infoText,
+            helpText = helpText,
+            identified = true,
+        )
+        currentCapabilities = buildCapabilities(infoText, helpText, currentSweep)
+        return currentInfo
+    }
+
+    @Synchronized
+    override fun scan(
+        config: SweepConfig,
+        progress: ((String) -> Unit)?,
+        cancel: AtomicBoolean?,
+    ): List<SweepPoint> {
+        if (!connected) {
+            throw DeviceException("Conecte o equipamento antes de iniciar a varredura.")
+        }
+        validateConfig(config)
+        checkCancel(cancel)
+        progress?.invoke(
+            "Iniciando varredura de " +
+                String.format(java.util.Locale.US, "%.6f", config.startHz / 1e6) + " MHz a " +
+                String.format(java.util.Locale.US, "%.6f", config.stopHz / 1e6) + " MHz " +
+                "com ${config.points} pontos."
+        )
+        val errors = mutableListOf<String>()
+        var points: List<SweepPoint>? = null
+        if (currentCapabilities.supportsScan) {
+            try {
+                points = scanAscii(config, cancel)
+            } catch (exc: OperationCancelledException) {
+                throw exc
+            } catch (exc: DeviceException) {
+                errors.add(exc.message ?: "")
+            }
+        }
+        if (points == null) {
+            try {
+                points = sweepAndData(config, cancel)
+            } catch (exc: OperationCancelledException) {
+                throw exc
+            } catch (exc: DeviceException) {
+                errors.add(exc.message ?: "")
+            }
+        }
+        if (points == null) {
+            val detail = if (errors.isNotEmpty()) errors.joinToString("; ") else "resposta inválida"
+            throw DeviceException("Não foi possível concluir a varredura: $detail")
+        }
+        checkCancel(cancel)
+        if (points.size != config.points) {
+            throw DeviceException(
+                "Varredura incompleta: recebidos " +
+                    "${points.size} de ${config.points} pontos. " +
+                    "O resultado não foi aceito como medição válida."
+            )
+        }
+        val sorted = sortPoints(points)
+        progress?.invoke("Varredura concluída com ${sorted.size} pontos.")
+        return sorted
+    }
+
+    @Synchronized
+    fun readCalStatus(): String = command("cal")
+
+    @Synchronized
+    fun calReset(): String = command("cal reset")
+
+    @Synchronized
+    fun calOpen(): String = command("cal open", max(defaultTimeout, CAL_TIMEOUT))
+
+    @Synchronized
+    fun calShort(): String = command("cal short", max(defaultTimeout, CAL_TIMEOUT))
+
+    @Synchronized
+    fun calLoad(): String = command("cal load", max(defaultTimeout, CAL_TIMEOUT))
+
+    @Synchronized
+    fun calThru(): String = command("cal thru", max(defaultTimeout, CAL_TIMEOUT))
+
+    @Synchronized
+    fun calIsolation(): String = command("cal isoln", max(defaultTimeout, CAL_TIMEOUT))
+
+    @Synchronized
+    fun calDone(): String = command("cal done", max(defaultTimeout, CAL_TIMEOUT))
+
+    @Synchronized
+    fun calOn(): String = command("cal on")
+
+    @Synchronized
+    fun calOff(): String = command("cal off")
+
+    @Synchronized
+    fun saveCalibration(slot: Int): String {
+        if (slot !in 0..4) {
+            throw DeviceException("O slot de calibração deve estar entre 0 e 4.")
+        }
+        return command("save $slot")
+    }
+
+    @Synchronized
+    fun loadCalibration(slot: Int): String {
+        if (slot !in 0..4) {
+            throw DeviceException("O slot de calibração deve estar entre 0 e 4.")
+        }
+        return command("recall $slot")
+    }
+
+    @Synchronized
+    fun applySweepConfig(config: SweepConfig): String {
+        if (!connected) {
+            throw DeviceException("Conecte o equipamento antes de aplicar a faixa de frequência.")
+        }
+        validateConfig(config)
+        return command("sweep ${config.startHz} ${config.stopHz} ${config.points}")
+    }
+
+    @Synchronized
+    fun diagnosticCommand(command: String, timeout: Double? = null): String =
+        command(command, timeout)
+
+    fun validateConfig(config: SweepConfig) {
+        val caps = currentCapabilities
+        if (caps.minFrequencyHz != null && config.startHz < caps.minFrequencyHz) {
+            throw DeviceException(
+                "A frequência inicial está abaixo do limite detectado do equipamento " +
+                    String.format(java.util.Locale.US, "(%.6f MHz).", caps.minFrequencyHz / 1e6)
+            )
+        }
+        if (caps.maxFrequencyHz != null && config.stopHz > caps.maxFrequencyHz) {
+            throw DeviceException(
+                "A frequência final está acima do limite detectado do equipamento " +
+                    String.format(java.util.Locale.US, "(%.6f MHz).", caps.maxFrequencyHz / 1e6)
+            )
+        }
+        if (config.points < caps.minPoints) {
+            throw DeviceException(
+                "A quantidade de pontos deve ser pelo menos ${caps.minPoints}."
+            )
+        }
+        if (caps.maxPoints != null && config.points > caps.maxPoints) {
+            throw DeviceException(
+                "A quantidade de pontos excede o máximo detectado de ${caps.maxPoints}."
+            )
+        }
+    }
+
+    @Synchronized
+    private fun scanAscii(config: SweepConfig, cancel: AtomicBoolean?): List<SweepPoint> {
+        val timeout = max(3.0, 0.01 * config.points + 2.0)
+        val response = command("scan ${config.startHz} ${config.stopHz} ${config.points} 7", timeout)
+        checkCancel(cancel)
+        val lines = response.split("\n").filter { it.isNotBlank() }
+        if (lines.isEmpty()) {
+            throw DeviceException("O equipamento não retornou pontos para a varredura.")
+        }
+        val points = mutableListOf<SweepPoint>()
+        for (line in lines) {
+            val tokens = line.replace(",", " ").split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (tokens.size == 1 && !looksNumeric(tokens[0])) {
+                throw DeviceException("Resposta do equipamento: ${line.trim()}")
+            }
+            if (tokens.size < 3) {
+                throw DeviceException("Formato de resposta da varredura não reconhecido.")
+            }
+            try {
+                val frequency = tokens[0].toDouble().toLong()
+                val s11 = Complex(tokens[1].toDouble(), tokens[2].toDouble())
+                val s21 = if (tokens.size >= 5) {
+                    Complex(tokens[3].toDouble(), tokens[4].toDouble())
+                } else {
+                    null
+                }
+                points.add(SweepPoint(frequency, s11, s21))
+            } catch (exc: NumberFormatException) {
+                throw DeviceException("Formato numérico inválido na resposta da varredura.")
+            }
+        }
+        return points
+    }
+
+    @Synchronized
+    private fun sweepAndData(config: SweepConfig, cancel: AtomicBoolean?): List<SweepPoint> {
+        command("sweep ${config.startHz} ${config.stopHz} ${config.points}")
+        checkCancel(cancel)
+        val frequencyResponse = command("frequencies", max(3.0, config.points * 0.02))
+        val frequencies = mutableListOf<Long>()
+        for (line in frequencyResponse.split("\n")) {
+            val tokens = line.replace(",", " ").split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) continue
+            try {
+                frequencies.add(tokens[0].toDouble().toLong())
+            } catch (exc: NumberFormatException) {
+                throw DeviceException("Resposta de frequências inválida: ${line.trim()}")
+            }
+        }
+        val dataResponse = command("data 0", max(3.0, config.points * 0.02))
+        val gammas = mutableListOf<Complex>()
+        for (line in dataResponse.split("\n")) {
+            val tokens = line.replace(",", " ").split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) continue
+            if (tokens.size < 2) {
+                throw DeviceException("Resposta de dados inválida: ${line.trim()}")
+            }
+            try {
+                gammas.add(Complex(tokens[0].toDouble(), tokens[1].toDouble()))
+            } catch (exc: NumberFormatException) {
+                throw DeviceException("Resposta de dados inválida: ${line.trim()}")
+            }
+        }
+        checkCancel(cancel)
+        if (frequencies.size != config.points) {
+            throw DeviceException(
+                "O equipamento retornou ${frequencies.size} frequências " +
+                    "para ${config.points} pontos."
+            )
+        }
+        if (gammas.size != frequencies.size) {
+            throw DeviceException(
+                "O equipamento retornou ${gammas.size} amostras " +
+                    "para ${frequencies.size} frequências."
+            )
+        }
+        return frequencies.indices.map { SweepPoint(frequencies[it], gammas[it]) }
+    }
+
+    @Synchronized
+    private fun command(command: String, timeout: Double? = null): String {
+        val raw = try {
+            transport.resetInputBuffer()
+            transport.write((command + "\r").toByteArray(Charsets.US_ASCII))
+            transport.readUntil(PROMPT, timeout ?: defaultTimeout)
+        } catch (exc: TransportTimeout) {
+            throw DeviceException(exc.message ?: "Tempo esgotado.")
+        } catch (exc: TransportException) {
+            connected = false
+            throw DeviceException(exc.message ?: "Falha de comunicação.")
+        }
+        val text = String(raw, Charsets.US_ASCII).replace("\r", "\n")
+        val lines = mutableListOf<String>()
+        for (line in text.split("\n")) {
+            val stripped = line.trim()
+            if (stripped.isEmpty()) continue
+            if (stripped.startsWith("ch>")) continue
+            if (stripped == command) continue
+            lines.add(stripped)
+        }
+        return lines.joinToString("\n")
+    }
+
+    private fun buildCapabilities(
+        infoText: String,
+        helpText: String,
+        currentSweep: String,
+    ): DeviceCapabilities {
+        var (minFrequency, maxFrequency) = parseFrequencyRange(infoText)
+        var supportsScan = Regex("\\bscan\\b").containsMatchIn(helpText)
+        var supportsCal = Regex("\\bcal\\b").containsMatchIn(helpText)
+        var supportsS21 = supportsScan
+        val notes = mutableListOf<String>()
+        var minPoints = 2
+        var maxPoints: Int? = null
+        var validated = false
+        val hint = (transport as? CapabilitiesHint)?.capabilitiesHint
+        if (hint != null) {
+            minFrequency = hint.minFrequencyHz ?: minFrequency
+            maxFrequency = hint.maxFrequencyHz ?: maxFrequency
+            minPoints = hint.minPoints
+            maxPoints = hint.maxPoints
+            supportsScan = hint.supportsScan
+            supportsCal = hint.supportsCalStatus
+            supportsS21 = hint.supportsS21
+            validated = hint.validated
+            notes.addAll(hint.notes)
+        } else {
+            notes.add("Limite máximo de pontos não confirmado; valide com o firmware instalado.")
+        }
+        if (minFrequency == null) {
+            notes.add("Faixa mínima não identificada no texto do equipamento.")
+        }
+        if (maxFrequency == null) {
+            notes.add("Faixa máxima não identificada no texto do equipamento.")
+        }
+        @Suppress("UNUSED_VARIABLE")
+        val ignored = currentSweep
+        return DeviceCapabilities(
+            minFrequencyHz = minFrequency,
+            maxFrequencyHz = maxFrequency,
+            minPoints = minPoints,
+            maxPoints = maxPoints,
+            supportsScan = supportsScan,
+            supportsS21 = supportsS21,
+            supportsCalStatus = supportsCal,
+            validated = validated,
+            notes = notes,
+        )
+    }
+
+    private fun checkCancel(cancel: AtomicBoolean?) {
+        if (cancel != null && cancel.get()) {
+            throw OperationCancelledException("Operação cancelada pelo usuário.")
+        }
+    }
+
+    companion object {
+        val PROMPT = "ch>".toByteArray(Charsets.US_ASCII)
+        const val DEFAULT_TIMEOUT = 3.0
+        const val CAL_TIMEOUT = 10.0
+
+        private val MULTIPLIERS = mapOf(
+            "" to 1.0,
+            "k" to 1e3,
+            "m" to 1e6,
+            "g" to 1e9,
+        )
+
+        fun parseModel(infoText: String): String? {
+            var match = Regex("Model\\s*:\\s*(.+)", RegexOption.IGNORE_CASE).find(infoText)
+            if (match == null) {
+                match = Regex("Board\\s*:\\s*(.+)", RegexOption.IGNORE_CASE).find(infoText)
+            }
+            return match?.groupValues?.get(1)?.trim()
+        }
+
+        fun parseSerial(text: String): String {
+            for (line in text.split("\n")) {
+                var candidate = line.trim()
+                if (candidate.isEmpty()) continue
+                val lower = candidate.lowercase()
+                if (listOf(
+                        "not recognised",
+                        "not recognized",
+                        "not supported",
+                        "unknown",
+                        "error",
+                        "usage",
+                    ).any { lower.contains(it) }
+                ) {
+                    return ""
+                }
+                if (candidate.contains(":")) {
+                    candidate = candidate.substringAfter(":").trim()
+                }
+                return candidate
+            }
+            return ""
+        }
+
+        fun parseFrequencyRange(infoText: String): Pair<Long?, Long?> {
+            for (line in infoText.split("\n")) {
+                if (!line.lowercase().contains("freq")) continue
+                val content = if (line.contains(":")) line.substringAfter(":") else line
+                var parts = content.split(
+                    Regex("\\s*~\\s*|\\s+a\\s+|\\s+to\\s+|\\s+-\\s+"),
+                    limit = 2,
+                )
+                if (parts.size != 2) {
+                    val compact = Regex(
+                        "^\\s*([0-9]+(?:[.,][0-9]+)?\\s*[kKmMgG]?(?:hz)?)" +
+                            "\\s*-\\s*" +
+                            "([0-9]+(?:[.,][0-9]+)?\\s*[kKmMgG]?(?:hz)?)",
+                        RegexOption.IGNORE_CASE,
+                    ).find(content)
+                    if (compact == null) continue
+                    parts = listOf(compact.groupValues[1], compact.groupValues[2])
+                }
+                var start = parseFrequencyToken(parts[0])
+                var stop = parseFrequencyToken(parts[1])
+                if (start != null && stop != null) {
+                    if (start > stop) {
+                        val temp = start
+                        start = stop
+                        stop = temp
+                    }
+                    return start.toLong() to stop.toLong()
+                }
+            }
+            return null to null
+        }
+
+        private fun parseFrequencyToken(token: String): Double? {
+            val match = Regex(
+                "([0-9]+(?:[.,][0-9]+)?)\\s*([kKmMgG]?)\\s*(?:hz)?",
+                RegexOption.IGNORE_CASE,
+            ).find(token.trim()) ?: return null
+            val value = match.groupValues[1].replace(",", ".").toDouble()
+            val unit = match.groupValues[2].lowercase()
+            return value * (MULTIPLIERS[unit] ?: 1.0)
+        }
+
+        private fun firstLine(text: String): String? {
+            for (line in text.split("\n")) {
+                if (line.trim().isNotEmpty()) return line.trim()
+            }
+            return null
+        }
+
+        private fun looksNumeric(token: String): Boolean =
+            token.toDoubleOrNull() != null
+    }
+}

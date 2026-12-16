@@ -1,0 +1,262 @@
+{
+  "measurement_json": "{\n  \"schema_version\": 1,\n  \"timestamp\": \"2026-12-15T12:00:00+00:00\",\n  \"device\": {\n    \"model\": \"NanoVNA-H4\",\n    \"firmware\": \"1.2.44\",\n    \"serial\": \"TESTE\",\n    \"info_text\": \"\",\n    \"identified\": true\n  },\n  \"z0\": 50.0,\n  \"notes\": \"Teste de paridade\",\n  \"config\": {\n    \"start_hz\": 3000000,\n    \"stop_hz\": 30000000,\n    \"points\": 11\n  },\n  \"points\": [\n    {\n      \"frequency_hz\": 3000000,\n      \"s11\": [\n        0.9996441812458084,\n        -0.01885980241693015\n      ],\n      \"s21\": [\n        0.9793036831877774,\n        -0.03693637901653585\n      ]\n    },\n    {\n      \"frequency_hz\": 5700000,\n      \"s11\": [\n        0.9987106453798398,\n        -0.03588442816631713\n      ],\n      \"s21\": [\n        0.9774870732562637,\n        -0.07013573708818932\n      ]\n    },\n    {\n      \"frequency_hz\": 8400000,\n      \"s11\": [\n        0.9971826802381658,\n        -0.053003608095994664\n      ],\n      \"s21\": [\n        0.9745452972846099,\n        -0.10325436329982042\n      ]\n    },\n    {\n      \"frequency_hz\": 11100000,\n      \"s11\": [\n        0.995038636589391,\n        -0.07026199743614554\n      ],\n      \"s21\": [\n        0.970481741492963,\n        -0.13625413545572035\n      ]\n    },\n    {\n      \"frequency_hz\": 13800000,\n      \"s11\": [\n        0.9922479087161469,\n        -0.08770402707162216\n      ],\n      \"s21\": [\n        0.9653010833600375,\n        -0.16909706817073367\n      ]\n    },\n    {\n      \"frequency_hz\": 16500000,\n      \"s11\": [\n        0.9887702742294616,\n        -0.10537371128349315\n      ],\n      \"s21\": [\n        0.9590092862389626,\n        -0.2017453565944837\n      ]\n    },\n    {\n      \"frequency_hz\": 19200000,\n      \"s11\": [\n        0.9845550255719192,\n        -0.12331434301409049\n      ],\n      \"s21\": [\n        0.9516135924929834,\n        -0.2341614199277884\n      ]\n    },\n    {\n      \"frequency_hz\": 21900000,\n      \"s11\": [\n        0.9795398754022293,\n        -0.1415680327588625\n      ],\n      \"s21\": [\n        0.9431225151589205,\n        -0.266307944681175\n      ]\n    },\n    {\n      \"frequency_hz\": 24600000,\n      \"s11\": [\n        0.9736496155187264,\n        -0.1601750346307522\n      ],\n      \"s21\": [\n        0.9335458281479814,\n        -0.2981479276257001\n      ]\n    },\n    {\n      \"frequency_hz\": 27300000,\n      \"s11\": [\n        0.9667945079648901,\n        -0.17917278625342697\n      ],\n      \"s21\": [\n        0.9228945549952046,\n        -0.32964471838663434\n      ]\n    },\n    {\n      \"frequency_hz\": 30000000,\n      \"s11\": [\n        0.9588683885823178,\n        -0.19859456679342202\n      ],\n      \"s21\": [\n        0.9111809561704863,\n        -0.3607620616309844\n      ]\n    }\n  ],\n  \"markers\": [\n    {\n      \"id\": 1,\n      \"name\": \"M1\",\n      \"frequency_hz\": 7100000,\n      \"estimated\": false,\n      \"note\": \"nota\"\n    },\n    {\n      \"id\": 2,\n      \"name\": \"Interpolado\",\n      \"frequency_hz\": 7150000,\n      \"estimated\": true,\n      \"note\": \"\"\n    }\n  ]\n}",
+  "points": [
+    {
+      "frequency_hz": 3000000,
+      "s11_re": 0.9996441812458084,
+      "s11_im": -0.01885980241693015,
+      "s21_re": 0.9793036831877774,
+      "s21_im": -0.03693637901653585,
+      "s11_db": -0.0015455762038409677,
+      "swr": 11239.678301720574,
+      "return_loss_db": 0.0015455762038409677,
+      "s11_phase_deg": -1.0808434826942104,
+      "z_magnitude": 5300.631658278947,
+      "z_angle_deg": -89.45953017562454,
+      "impedance_re": 50.00000000002011,
+      "impedance_im": -5300.3958320816955,
+      "formatted": "3.000000 MHz, ROE 11239.68:1, R 50.000 Ω, X -5300.396 Ω, |Z| 5300.632 Ω, ângulo de Z -89.460 graus, S11 -0.002 dB, fase de S11 -1.081 graus, perda de retorno 0.002 dB",
+      "formatted2": "3.000000 MHz, ROE 11239.68:1, R 50.00 Ω, X -5300.40 Ω, |Z| 5300.63 Ω, ângulo de Z -89.46 graus, S11 -0.00 dB, fase de S11 -1.08 graus, perda de retorno 0.00 dB",
+      "metrics_text": "3.000000 MHz, ROE 11239.68:1, R 50.000 Ω, X -5300.396 Ω, |Z| 5300.632 Ω, ângulo de Z -89.460 graus, S11 -0.002 dB, fase de S11 -1.081 graus, perda de retorno 0.002 dB"
+    },
+    {
+      "frequency_hz": 5700000,
+      "s11_re": 0.9987106453798398,
+      "s11_im": -0.03588442816631713,
+      "s21_re": 0.9774870732562637,
+      "s21_im": -0.07013573708818932,
+      "s11_db": -0.005603209005979413,
+      "swr": 3100.326948365483,
+      "return_loss_db": 0.005603209005979413,
+      "s11_phase_deg": -2.05779540711881,
+      "z_magnitude": 2783.58010074828,
+      "z_angle_deg": -88.9707703932787,
+      "impedance_re": 50.00000000000921,
+      "impedance_im": -2783.1310025368557,
+      "formatted": "5.700000 MHz, ROE 3100.33:1, R 50.000 Ω, X -2783.131 Ω, |Z| 2783.580 Ω, ângulo de Z -88.971 graus, S11 -0.006 dB, fase de S11 -2.058 graus, perda de retorno 0.006 dB",
+      "formatted2": "5.700000 MHz, ROE 3100.33:1, R 50.00 Ω, X -2783.13 Ω, |Z| 2783.58 Ω, ângulo de Z -88.97 graus, S11 -0.01 dB, fase de S11 -2.06 graus, perda de retorno 0.01 dB",
+      "metrics_text": "5.700000 MHz, ROE 3100.33:1, R 50.000 Ω, X -2783.131 Ω, |Z| 2783.580 Ω, ângulo de Z -88.971 graus, S11 -0.006 dB, fase de S11 -2.058 graus, perda de retorno 0.006 dB"
+    },
+    {
+      "frequency_hz": 8400000,
+      "s11_re": 0.9971826802381658,
+      "s11_im": -0.053003608095994664,
+      "s21_re": 0.9745452972846099,
+      "s21_im": -0.10325436329982042,
+      "s11_db": -0.012252732311549244,
+      "swr": 1417.7884340516325,
+      "return_loss_db": 0.012252732311549244,
+      "s11_phase_deg": -3.0425998435284667,
+      "z_magnitude": 1882.0129777550912,
+      "z_angle_deg": -88.4776268168891,
+      "impedance_re": 49.99999999999926,
+      "impedance_im": -1881.3486780601265,
+      "formatted": "8.400000 MHz, ROE 1417.79:1, R 50.000 Ω, X -1881.349 Ω, |Z| 1882.013 Ω, ângulo de Z -88.478 graus, S11 -0.012 dB, fase de S11 -3.043 graus, perda de retorno 0.012 dB",
+      "formatted2": "8.400000 MHz, ROE 1417.79:1, R 50.00 Ω, X -1881.35 Ω, |Z| 1882.01 Ω, ângulo de Z -88.48 graus, S11 -0.01 dB, fase de S11 -3.04 graus, perda de retorno 0.01 dB",
+      "metrics_text": "8.400000 MHz, ROE 1417.79:1, R 50.000 Ω, X -1881.349 Ω, |Z| 1882.013 Ω, ângulo de Z -88.478 graus, S11 -0.012 dB, fase de S11 -3.043 graus, perda de retorno 0.012 dB"
+    },
+    {
+      "frequency_hz": 11100000,
+      "s11_re": 0.995038636589391,
+      "s11_im": -0.07026199743614554,
+      "s21_re": 0.970481741492963,
+      "s21_im": -0.13625413545572035,
+      "s11_db": -0.021600556042270777,
+      "swr": 804.2287520305284,
+      "return_loss_db": 0.021600556042270777,
+      "s11_phase_deg": -4.039084348621645,
+      "z_magnitude": 1417.065626089556,
+      "z_angle_deg": -87.97794563131433,
+      "impedance_re": 49.99999999999981,
+      "impedance_im": -1416.183246845049,
+      "formatted": "11.100000 MHz, ROE 804.23:1, R 50.000 Ω, X -1416.183 Ω, |Z| 1417.066 Ω, ângulo de Z -87.978 graus, S11 -0.022 dB, fase de S11 -4.039 graus, perda de retorno 0.022 dB",
+      "formatted2": "11.100000 MHz, ROE 804.23:1, R 50.00 Ω, X -1416.18 Ω, |Z| 1417.07 Ω, ângulo de Z -87.98 graus, S11 -0.02 dB, fase de S11 -4.04 graus, perda de retorno 0.02 dB",
+      "metrics_text": "11.100000 MHz, ROE 804.23:1, R 50.000 Ω, X -1416.183 Ω, |Z| 1417.066 Ω, ângulo de Z -87.978 graus, S11 -0.022 dB, fase de S11 -4.039 graus, perda de retorno 0.022 dB"
+    },
+    {
+      "frequency_hz": 13800000,
+      "s11_re": 0.9922479087161469,
+      "s11_im": -0.08770402707162216,
+      "s21_re": 0.9653010833600375,
+      "s21_im": -0.16909706817073367,
+      "s11_db": -0.03379807748584009,
+      "swr": 513.9878504120984,
+      "return_loss_db": 0.03379807748584009,
+      "s11_phase_deg": -5.051202602396096,
+      "z_magnitude": 1132.4639022761364,
+      "z_angle_deg": -87.46948177643397,
+      "impedance_re": 50.0000000000013,
+      "impedance_im": -1131.3595758902184,
+      "formatted": "13.800000 MHz, ROE 513.99:1, R 50.000 Ω, X -1131.360 Ω, |Z| 1132.464 Ω, ângulo de Z -87.469 graus, S11 -0.034 dB, fase de S11 -5.051 graus, perda de retorno 0.034 dB",
+      "formatted2": "13.800000 MHz, ROE 513.99:1, R 50.00 Ω, X -1131.36 Ω, |Z| 1132.46 Ω, ângulo de Z -87.47 graus, S11 -0.03 dB, fase de S11 -5.05 graus, perda de retorno 0.03 dB",
+      "metrics_text": "13.800000 MHz, ROE 513.99:1, R 50.000 Ω, X -1131.360 Ω, |Z| 1132.464 Ω, ângulo de Z -87.469 graus, S11 -0.034 dB, fase de S11 -5.051 graus, perda de retorno 0.034 dB"
+    },
+    {
+      "frequency_hz": 16500000,
+      "s11_re": 0.9887702742294616,
+      "s11_im": -0.10537371128349315,
+      "s21_re": 0.9590092862389626,
+      "s21_im": -0.2017453565944837,
+      "s11_db": -0.049045984164328524,
+      "swr": 354.19465486312953,
+      "return_loss_db": 0.049045984164328524,
+      "s11_phase_deg": -6.083078351352815,
+      "z_magnitude": 939.6774422234267,
+      "z_angle_deg": -86.94986555232256,
+      "impedance_re": 49.99999999999921,
+      "impedance_im": -938.3462556133326,
+      "formatted": "16.500000 MHz, ROE 354.19:1, R 50.000 Ω, X -938.346 Ω, |Z| 939.677 Ω, ângulo de Z -86.950 graus, S11 -0.049 dB, fase de S11 -6.083 graus, perda de retorno 0.049 dB",
+      "formatted2": "16.500000 MHz, ROE 354.19:1, R 50.00 Ω, X -938.35 Ω, |Z| 939.68 Ω, ângulo de Z -86.95 graus, S11 -0.05 dB, fase de S11 -6.08 graus, perda de retorno 0.05 dB",
+      "metrics_text": "16.500000 MHz, ROE 354.19:1, R 50.000 Ω, X -938.346 Ω, |Z| 939.677 Ω, ângulo de Z -86.950 graus, S11 -0.049 dB, fase de S11 -6.083 graus, perda de retorno 0.049 dB"
+    },
+    {
+      "frequency_hz": 19200000,
+      "s11_re": 0.9845550255719192,
+      "s11_im": -0.12331434301409049,
+      "s21_re": 0.9516135924929834,
+      "s21_im": -0.2341614199277884,
+      "s11_db": -0.06760006662033399,
+      "swr": 256.9800272430413,
+      "return_loss_db": 0.06760006662033399,
+      "s11_phase_deg": -7.13905222944133,
+      "z_magnitude": 799.9748724116895,
+      "z_angle_deg": -86.41656560071968,
+      "impedance_re": 49.99999999999971,
+      "impedance_im": -798.4107943221327,
+      "formatted": "19.200000 MHz, ROE 256.98:1, R 50.000 Ω, X -798.411 Ω, |Z| 799.975 Ω, ângulo de Z -86.417 graus, S11 -0.068 dB, fase de S11 -7.139 graus, perda de retorno 0.068 dB",
+      "formatted2": "19.200000 MHz, ROE 256.98:1, R 50.00 Ω, X -798.41 Ω, |Z| 799.97 Ω, ângulo de Z -86.42 graus, S11 -0.07 dB, fase de S11 -7.14 graus, perda de retorno 0.07 dB",
+      "metrics_text": "19.200000 MHz, ROE 256.98:1, R 50.000 Ω, X -798.411 Ω, |Z| 799.975 Ω, ângulo de Z -86.417 graus, S11 -0.068 dB, fase de S11 -7.139 graus, perda de retorno 0.068 dB"
+    },
+    {
+      "frequency_hz": 21900000,
+      "s11_re": 0.9795398754022293,
+      "s11_im": -0.1415680327588625,
+      "s21_re": 0.9431225151589205,
+      "s21_im": -0.266307944681175,
+      "s11_db": -0.08977879919718931,
+      "swr": 193.4970626988592,
+      "return_loss_db": 0.08977879919718931,
+      "s11_phase_deg": -8.22373220899764,
+      "z_magnitude": 693.7258657711402,
+      "z_angle_deg": -85.86684706278427,
+      "impedance_re": 50.0000000000001,
+      "impedance_im": -691.9216551315026,
+      "formatted": "21.900000 MHz, ROE 193.50:1, R 50.000 Ω, X -691.922 Ω, |Z| 693.726 Ω, ângulo de Z -85.867 graus, S11 -0.090 dB, fase de S11 -8.224 graus, perda de retorno 0.090 dB",
+      "formatted2": "21.900000 MHz, ROE 193.50:1, R 50.00 Ω, X -691.92 Ω, |Z| 693.73 Ω, ângulo de Z -85.87 graus, S11 -0.09 dB, fase de S11 -8.22 graus, perda de retorno 0.09 dB",
+      "metrics_text": "21.900000 MHz, ROE 193.50:1, R 50.000 Ω, X -691.922 Ω, |Z| 693.726 Ω, ângulo de Z -85.867 graus, S11 -0.090 dB, fase de S11 -8.224 graus, perda de retorno 0.090 dB"
+    },
+    {
+      "frequency_hz": 24600000,
+      "s11_re": 0.9736496155187264,
+      "s11_im": -0.1601750346307522,
+      "s21_re": 0.9335458281479814,
+      "s21_im": -0.2981479276257001,
+      "s11_db": -0.11597303310271394,
+      "swr": 149.79376573246563,
+      "return_loss_db": 0.11597303310271394,
+      "s11_phase_deg": -9.342048452619276,
+      "z_magnitude": 609.9189322723937,
+      "z_angle_deg": -85.29772347394167,
+      "impedance_re": 49.99999999999989,
+      "impedance_im": -607.8660246668642,
+      "formatted": "24.600000 MHz, ROE 149.79:1, R 50.000 Ω, X -607.866 Ω, |Z| 609.919 Ω, ângulo de Z -85.298 graus, S11 -0.116 dB, fase de S11 -9.342 graus, perda de retorno 0.116 dB",
+      "formatted2": "24.600000 MHz, ROE 149.79:1, R 50.00 Ω, X -607.87 Ω, |Z| 609.92 Ω, ângulo de Z -85.30 graus, S11 -0.12 dB, fase de S11 -9.34 graus, perda de retorno 0.12 dB",
+      "metrics_text": "24.600000 MHz, ROE 149.79:1, R 50.000 Ω, X -607.866 Ω, |Z| 609.919 Ω, ângulo de Z -85.298 graus, S11 -0.116 dB, fase de S11 -9.342 graus, perda de retorno 0.116 dB"
+    },
+    {
+      "frequency_hz": 27300000,
+      "s11_re": 0.9667945079648901,
+      "s11_im": -0.17917278625342697,
+      "s21_re": 0.9228945549952046,
+      "s21_im": -0.32964471838663434,
+      "s11_db": -0.14665825338567298,
+      "swr": 118.45355842899443,
+      "return_loss_db": 0.14665825338567298,
+      "s11_phase_deg": -10.499313340379409,
+      "z_magnitude": 541.8994384480629,
+      "z_angle_deg": -84.70590063572932,
+      "impedance_re": 49.99999999999983,
+      "impedance_im": -539.5878069325936,
+      "formatted": "27.300000 MHz, ROE 118.45:1, R 50.000 Ω, X -539.588 Ω, |Z| 541.899 Ω, ângulo de Z -84.706 graus, S11 -0.147 dB, fase de S11 -10.499 graus, perda de retorno 0.147 dB",
+      "formatted2": "27.300000 MHz, ROE 118.45:1, R 50.00 Ω, X -539.59 Ω, |Z| 541.90 Ω, ângulo de Z -84.71 graus, S11 -0.15 dB, fase de S11 -10.50 graus, perda de retorno 0.15 dB",
+      "metrics_text": "27.300000 MHz, ROE 118.45:1, R 50.000 Ω, X -539.588 Ω, |Z| 541.899 Ω, ângulo de Z -84.706 graus, S11 -0.147 dB, fase de S11 -10.499 graus, perda de retorno 0.147 dB"
+    },
+    {
+      "frequency_hz": 30000000,
+      "s11_re": 0.9588683885823178,
+      "s11_im": -0.19859456679342202,
+      "s21_re": 0.9111809561704863,
+      "s21_im": -0.3607620616309844,
+      "s11_db": -0.18240998705198208,
+      "swr": 95.23830361058127,
+      "return_loss_db": 0.18240998705198208,
+      "s11_phase_deg": -11.70128741931661,
+      "z_magnitude": 485.40911504525826,
+      "z_angle_deg": -84.08771027810774,
+      "impedance_re": 50.00000000000005,
+      "impedance_im": -482.8271004914914,
+      "formatted": "30.000000 MHz, ROE 95.24:1, R 50.000 Ω, X -482.827 Ω, |Z| 485.409 Ω, ângulo de Z -84.088 graus, S11 -0.182 dB, fase de S11 -11.701 graus, perda de retorno 0.182 dB",
+      "formatted2": "30.000000 MHz, ROE 95.24:1, R 50.00 Ω, X -482.83 Ω, |Z| 485.41 Ω, ângulo de Z -84.09 graus, S11 -0.18 dB, fase de S11 -11.70 graus, perda de retorno 0.18 dB",
+      "metrics_text": "30.000000 MHz, ROE 95.24:1, R 50.000 Ω, X -482.827 Ω, |Z| 485.409 Ω, ângulo de Z -84.088 graus, S11 -0.182 dB, fase de S11 -11.701 graus, perda de retorno 0.182 dB"
+    }
+  ],
+  "summary": "Resumo da medição\nData e hora: 15/12/2026 09:00:00\nEquipamento: NanoVNA-H4\nFirmware: 1.2.44\nFaixa: 3.000000 MHz a 30.000000 MHz\nCentro: 16.500000 MHz\nSpan: 27.000000 MHz\nPontos: 11\nZ0: 50.00 Ω\nMarcadores: 2\nObservações: Teste de paridade\nObservação: ROE, impedância e perda de retorno dependem da calibração, cabos, conectores e montagem do ensaio.",
+  "analysis_text": "Análise de antena\nLimite de ROE adotado: 2.00:1\nMenor ROE na varredura: 95.24:1 em 30.000000 MHz\nImpedância no menor ROE: 50.000-482.827j Ω\nFrequência-alvo: 7.100000 MHz\nPonto medido mais próximo: 8.400000 MHz (distância 1.300000 MHz)\nROE no ponto mais próximo: 1417.79:1\nImpedância no ponto mais próximo: 50.000-1881.349j Ω\nNenhuma região contínua atendeu ao limite de ROE adotado na varredura.\nObservação: o menor ROE é um mínimo dentro da varredura realizada, não necessariamente a ressonância física global da antena.",
+  "analysis_no_target_text": "Análise de antena\nLimite de ROE adotado: 2.00:1\nMenor ROE na varredura: 95.24:1 em 30.000000 MHz\nImpedância no menor ROE: 50.000-482.827j Ω\nNenhuma região contínua atendeu ao limite de ROE adotado na varredura.\nObservação: o menor ROE é um mínimo dentro da varredura realizada, não necessariamente a ressonância física global da antena.",
+  "comparison_text": "Comparação de medições\nMenor ROE da primeira medição: 95.24:1 em 30.000000 MHz\nMenor ROE da segunda medição: 95.24:1 em 30.000000 MHz\nVariação do menor ROE (segunda menos primeira): +0.000\nVariação da frequência de menor ROE (segunda menos primeira): +0.000000 MHz\nVariação do ROE na frequência-alvo: +0.000\nLargura de banda na região do menor ROE: primeira 0 Hz; segunda 0 Hz; variação +0 Hz.\nAs diferenças dependem de calibração, cabos, conectores, montagem e ambiente.",
+  "marker_texts": [
+    "Marcador 1 M1: 8.400000 MHz, ROE 1417.79:1, R 50.000 Ω, X -1881.349 Ω, |Z| 1882.013 Ω, ângulo de Z -88.478 graus, S11 -0.012 dB, fase de S11 -3.043 graus, perda de retorno 0.012 dB Observação: nota",
+    "Marcador 2 Interpolado: 7.150000 MHz, ROE 1830.03:1, R 53.606 Ω, X -2213.525 Ω, |Z| 2214.174 Ω, ângulo de Z -88.613 graus, S11 -0.009 dB, fase de S11 -2.586 graus, perda de retorno 0.009 dB (estimativa por interpolação)"
+  ],
+  "exports": {
+    "csv": "Frequencia_Hz;S11_real;S11_imag;S11_dB;ROE;R_ohm;X_ohm;Z_modulo_ohm;Z_angulo_graus;Perda_retorno_dB;Fase_S11_graus\n3000000;0.999644181;-0.018859802;-0.0015455762;11239.6783;50;-5300.39583;5300.63166;-89.4595302;0.0015455762;-1.08084348\n5700000;0.998710645;-0.035884428;-0.00560320901;3100.32695;50;-2783.131;2783.5801;-88.9707704;0.00560320901;-2.05779541\n8400000;0.997182680;-0.053003608;-0.0122527323;1417.78843;50;-1881.34868;1882.01298;-88.4776268;0.0122527323;-3.04259984\n11100000;0.995038637;-0.070261997;-0.021600556;804.228752;50;-1416.18325;1417.06563;-87.9779456;0.021600556;-4.03908435\n13800000;0.992247909;-0.087704027;-0.0337980775;513.98785;50;-1131.35958;1132.4639;-87.4694818;0.0337980775;-5.0512026\n16500000;0.988770274;-0.105373711;-0.0490459842;354.194655;50;-938.346256;939.677442;-86.9498656;0.0490459842;-6.08307835\n19200000;0.984555026;-0.123314343;-0.0676000666;256.980027;50;-798.410794;799.974872;-86.4165656;0.0676000666;-7.13905223\n21900000;0.979539875;-0.141568033;-0.0897787992;193.497063;50;-691.921655;693.725866;-85.8668471;0.0897787992;-8.22373221\n24600000;0.973649616;-0.160175035;-0.115973033;149.793766;50;-607.866025;609.918932;-85.2977235;0.115973033;-9.34204845\n27300000;0.966794508;-0.179172786;-0.146658253;118.453558;50;-539.587807;541.899438;-84.7059006;0.146658253;-10.4993133\n30000000;0.958868389;-0.198594567;-0.182409987;95.2383036;50;-482.8271;485.409115;-84.0877103;0.182409987;-11.7012874\n",
+    "txt": "Resumo da medição\nData e hora: 15/12/2026 09:00:00\nEquipamento: NanoVNA-H4\nFirmware: 1.2.44\nFaixa: 3.000000 MHz a 30.000000 MHz\nCentro: 16.500000 MHz\nSpan: 27.000000 MHz\nPontos: 11\nZ0: 50.00 Ω\nMarcadores: 2\nObservações: Teste de paridade\nObservação: ROE, impedância e perda de retorno dependem da calibração, cabos, conectores e montagem do ensaio.\n\nAnálise de antena\nLimite de ROE adotado: 2.00:1\nMenor ROE na varredura: 95.24:1 em 30.000000 MHz\nImpedância no menor ROE: 50.000-482.827j Ω\nFrequência-alvo: 7.100000 MHz\nPonto medido mais próximo: 8.400000 MHz (distância 1.300000 MHz)\nROE no ponto mais próximo: 1417.79:1\nImpedância no ponto mais próximo: 50.000-1881.349j Ω\nNenhuma região contínua atendeu ao limite de ROE adotado na varredura.\nObservação: o menor ROE é um mínimo dentro da varredura realizada, não necessariamente a ressonância física global da antena.\n\nPontos medidos\n3000000 Hz; 0.999644181; -0.018859802; ROE 11239.7; R 50; X -5300.4; S11 -0.00154558 dB; fase de S11 -1.08084 graus; perda de retorno 0.00154558 dB\n5700000 Hz; 0.998710645; -0.035884428; ROE 3100.33; R 50; X -2783.13; S11 -0.00560321 dB; fase de S11 -2.0578 graus; perda de retorno 0.00560321 dB\n8400000 Hz; 0.997182680; -0.053003608; ROE 1417.79; R 50; X -1881.35; S11 -0.0122527 dB; fase de S11 -3.0426 graus; perda de retorno 0.0122527 dB\n11100000 Hz; 0.995038637; -0.070261997; ROE 804.229; R 50; X -1416.18; S11 -0.0216006 dB; fase de S11 -4.03908 graus; perda de retorno 0.0216006 dB\n13800000 Hz; 0.992247909; -0.087704027; ROE 513.988; R 50; X -1131.36; S11 -0.0337981 dB; fase de S11 -5.0512 graus; perda de retorno 0.0337981 dB\n16500000 Hz; 0.988770274; -0.105373711; ROE 354.195; R 50; X -938.346; S11 -0.049046 dB; fase de S11 -6.08308 graus; perda de retorno 0.049046 dB\n19200000 Hz; 0.984555026; -0.123314343; ROE 256.98; R 50; X -798.411; S11 -0.0676001 dB; fase de S11 -7.13905 graus; perda de retorno 0.0676001 dB\n21900000 Hz; 0.979539875; -0.141568033; ROE 193.497; R 50; X -691.922; S11 -0.0897788 dB; fase de S11 -8.22373 graus; perda de retorno 0.0897788 dB\n24600000 Hz; 0.973649616; -0.160175035; ROE 149.794; R 50; X -607.866; S11 -0.115973 dB; fase de S11 -9.34205 graus; perda de retorno 0.115973 dB\n27300000 Hz; 0.966794508; -0.179172786; ROE 118.454; R 50; X -539.588; S11 -0.146658 dB; fase de S11 -10.4993 graus; perda de retorno 0.146658 dB\n30000000 Hz; 0.958868389; -0.198594567; ROE 95.2383; R 50; X -482.827; S11 -0.18241 dB; fase de S11 -11.7013 graus; perda de retorno 0.18241 dB\n\nMarcadores\n1; M1; 7100000 Hz; estimado=False; nota\n2; Interpolado; 7150000 Hz; estimado=True; \n",
+    "s1p": "! Exportado pelo VNA Acessível\n! Data e hora: 15/12/2026 09:00:00\n! Equipamento: NanoVNA-H4\n! Firmware: 1.2.44\n! Faixa: 3.000000 MHz a 30.000000 MHz\n# Hz S RI R 50\n3000000 9.996441812458e-01 -1.885980241693e-02\n5700000 9.987106453798e-01 -3.588442816632e-02\n8400000 9.971826802382e-01 -5.300360809599e-02\n11100000 9.950386365894e-01 -7.026199743615e-02\n13800000 9.922479087161e-01 -8.770402707162e-02\n16500000 9.887702742295e-01 -1.053737112835e-01\n19200000 9.845550255719e-01 -1.233143430141e-01\n21900000 9.795398754022e-01 -1.415680327589e-01\n24600000 9.736496155187e-01 -1.601750346308e-01\n27300000 9.667945079649e-01 -1.791727862534e-01\n30000000 9.588683885823e-01 -1.985945667934e-01\n"
+  },
+  "frequency_formats": {
+    "7050000": "7.050000 MHz",
+    "50000": "50.000 kHz",
+    "1500000000": "1500.000000 MHz",
+    "999": "999 Hz"
+  },
+  "fm": {
+    "channels": {
+      "141": {
+        "frequency_hz": 76100000,
+        "category": "FM estendida",
+        "text": "Canal 141: 76.100000 MHz"
+      },
+      "197": {
+        "frequency_hz": 87300000,
+        "category": "FM estendida",
+        "text": "Canal 197: 87.300000 MHz"
+      },
+      "198": {
+        "frequency_hz": 87500000,
+        "category": "RadCom",
+        "text": "Canal 198: 87.500000 MHz (reservado à RadCom)"
+      },
+      "200": {
+        "frequency_hz": 87900000,
+        "category": "RadCom",
+        "text": "Canal 200: 87.900000 MHz (reservado à RadCom)"
+      },
+      "300": {
+        "frequency_hz": 107900000,
+        "category": "FM convencional",
+        "text": "Canal 300: 107.900000 MHz"
+      }
+    },
+    "channel_for_frequency": {
+      "76100000": 141,
+      "76150000": null,
+      "108000000": null
+    }
+  },
+  "edges": {
+    "swr_inf": "infinita",
+    "db_neg_inf": "menos infinito dB",
+    "db_pos_inf": "infinito dB",
+    "impedance_none": "não disponível"
+  }
+}

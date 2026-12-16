@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VNA Acessível</string>
+    <string name="main_heading">VNA Acessível</string>
+    <string name="main_subtitle">Aplicativo para operar o NanoVNA e modelos compatíveis. Escolha uma área.</string>
+    <string name="section_connection">Conexão</string>
+    <string name="section_sweep">Varredura</string>
+    <string name="section_calibration">Calibração</string>
+    <string name="section_measurements">Medições</string>
+    <string name="section_markers">Marcadores</string>
+    <string name="section_history">Histórico</string>
+    <string name="section_tools">Ferramentas</string>
+    <string name="section_settings">Configurações</string>
+    <string name="back">Voltar</string>
+    <string name="phase_notice">Esta área será implementada nas próximas fases. Nenhuma conexão com o equipamento foi feita.</string>
+    <string name="main_footer">Versão %1$s. Compatível com NanoVNA e equipamentos com comandos de texto compatíveis. Use a área Conexão para conectar por USB ou ativar o simulador.</string>
+
+    <string name="desc_connection">Conectar e desconectar o NanoVNA por USB, consultar o estado da conexão e usar o simulador separado.</string>
+    <string name="desc_sweep">Definir frequência inicial, frequência final e quantidade de pontos, e executar a varredura.</string>
+    <string name="desc_calibration">Conduzir a calibração: redefinir, OPEN, SHORT, LOAD, THRU, ISOLN, concluir e salvar ou recuperar.</string>
+    <string name="desc_measurements">Consultar os resultados da medição em texto: impedância, ROE, resistência, reatância e frequência de ressonância.</string>
+    <string name="desc_markers">Criar, consultar, renomear e remover marcadores de frequência.</string>
+    <string name="desc_history">Consultar o histórico de operações e mensagens do aplicativo.</string>
+    <string name="desc_tools">Exportar e importar medições, diagnosticar a conexão e verificar atualizações.</string>
+    <string name="desc_settings">Ajustar casas decimais, impedância característica e preferências de anúncio.</string>
+</resources>
