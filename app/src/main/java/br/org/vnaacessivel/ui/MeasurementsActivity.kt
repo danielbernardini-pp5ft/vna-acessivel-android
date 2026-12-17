@@ -15,7 +15,7 @@ import br.org.vnaacessivel.application.AnalysisResult
 import br.org.vnaacessivel.application.analyze
 import br.org.vnaacessivel.application.formatAnalysis
 import br.org.vnaacessivel.domain.formatMeasurementSummary
-import br.org.vnaacessivel.domain.formatPoint
+import br.org.vnaacessivel.domain.formatPointWithS21
 
 class MeasurementsActivity : AppCompatActivity() {
 
@@ -80,7 +80,7 @@ class MeasurementsActivity : AppCompatActivity() {
         }
         emptyText.visibility = View.GONE
         val decimals = app.controller.settings.decimalPlaces
-        summaryText.text = formatMeasurementSummary(measurement, decimals)
+        summaryText.text = formatMeasurementSummary(measurement, decimals, includeS21 = true)
         pointCountText.text = "Pontos medidos: ${measurement.points.size}"
         val density = resources.displayMetrics.density
         val padding = (8 * density).toInt()
@@ -90,7 +90,7 @@ class MeasurementsActivity : AppCompatActivity() {
                 "Frequência: ${java.util.Locale.US.let { _ ->
                     String.format(java.util.Locale.US, "%.6f", point.frequencyHz / 1e6)
                 }} MHz. " +
-                formatPoint(point, measurement.z0, decimals)
+                formatPointWithS21(point, measurement.z0, decimals)
             val row = TextView(this)
             row.text = rowText
             row.textSize = 16f
@@ -113,7 +113,7 @@ class MeasurementsActivity : AppCompatActivity() {
         val point = measurement.points[index]
         val decimals = vnaApp().controller.settings.decimalPlaces
         val text = "Ponto ${index + 1} de ${measurement.points.size}: " +
-            formatPoint(point, measurement.z0, decimals)
+            formatPointWithS21(point, measurement.z0, decimals)
         detailText.text = text
         if (announceText) detailText.announce(text)
     }

@@ -21,6 +21,8 @@ STEPS = {
     "open": ("buttonOpen", "OPEN", "", True, True, None),
     "short": ("buttonShort", "SHORT", "", True, True, None),
     "load": ("buttonLoad", "LOAD", "", True, True, None),
+    "thru": ("buttonThru", "THRU", "", True, True, None),
+    "isoln": ("buttonIsoln", "ISOLN", "", True, True, None),
     "done": ("buttonDone", "DONE", "", True, False, None),
     "calon": ("buttonCalOn", "CAL ON", "", False, False, None),
     "caloff": ("buttonCalOff", "CAL OFF", "", False, False, None),

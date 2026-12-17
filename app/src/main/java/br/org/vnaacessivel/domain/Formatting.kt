@@ -61,6 +61,14 @@ fun formatDb(value: Double, decimals: Int = 2): String {
 fun formatPoint(point: SweepPoint, z0: Double = 50.0, decimals: Int = 3): String =
     formatMetrics(metricsForPoint(point, z0), decimals)
 
+fun formatPointWithS21(point: SweepPoint, z0: Double = 50.0, decimals: Int = 3): String {
+    val base = formatPoint(point, z0, decimals)
+    val s21 = point.s21 ?: return base
+    return "$base, S21 ${formatDb(s21Db(s21), decimals)}, " +
+        "|S21| ${formatNumber(s21.abs(), decimals)}, " +
+        "fase de S21 ${formatAngle(s21PhaseDeg(s21), decimals)}"
+}
+
 fun formatMetrics(metrics: PointMetrics, decimals: Int = 3): String {
     val parts = mutableListOf(
         formatFrequencyHz(metrics.frequencyHz),
@@ -79,7 +87,12 @@ fun formatMetrics(metrics: PointMetrics, decimals: Int = 3): String {
     return parts.joinToString(", ")
 }
 
-fun formatMarker(marker: Marker, measurement: Measurement, decimals: Int = 3): String {
+fun formatMarker(
+    marker: Marker,
+    measurement: Measurement,
+    decimals: Int = 3,
+    includeS21: Boolean = false,
+): String {
     val point = if (marker.estimated) {
         interpolateAtFrequency(measurement.points, marker.frequencyHz)
     } else {
@@ -87,13 +100,22 @@ fun formatMarker(marker: Marker, measurement: Measurement, decimals: Int = 3): S
     }
     val prefix = "Marcador ${marker.id} ${marker.name}"
     if (point == null) return "$prefix: sem dados"
-    val text = StringBuilder("$prefix: ${formatPoint(point, measurement.z0, decimals)}")
+    val pointText = if (includeS21) {
+        formatPointWithS21(point, measurement.z0, decimals)
+    } else {
+        formatPoint(point, measurement.z0, decimals)
+    }
+    val text = StringBuilder("$prefix: $pointText")
     if (marker.estimated) text.append(" (estimativa por interpolação)")
     if (marker.note.isNotEmpty()) text.append(" Observação: ${marker.note}")
     return text.toString()
 }
 
-fun formatMeasurementSummary(measurement: Measurement, decimals: Int = 3): String {
+fun formatMeasurementSummary(
+    measurement: Measurement,
+    decimals: Int = 3,
+    includeS21: Boolean = false,
+): String {
     val lines = mutableListOf(
         "Resumo da medição",
         "Data e hora: ${formatTimestamp(measurement.timestamp)}",
@@ -106,6 +128,10 @@ fun formatMeasurementSummary(measurement: Measurement, decimals: Int = 3): Strin
         "Pontos: ${measurement.points.size}",
         "Z0: ${formatOhms(measurement.z0)}",
     )
+    val pointsWithS21 = measurement.points.count { it.s21 != null }
+    if (includeS21 && pointsWithS21 > 0) {
+        lines.add("Pontos com S21: $pointsWithS21 de ${measurement.points.size}")
+    }
     if (measurement.markers.isNotEmpty()) {
         lines.add("Marcadores: ${measurement.markers.size}")
     }

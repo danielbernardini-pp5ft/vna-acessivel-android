@@ -46,6 +46,15 @@ fun s11Db(gamma: Complex): Double {
     return 20.0 * log10(magnitude)
 }
 
+fun s21Db(s21: Complex): Double {
+    val magnitude = s21.abs()
+    if (magnitude == 0.0) return Double.NEGATIVE_INFINITY
+    if (!magnitude.isFinite()) return Double.POSITIVE_INFINITY
+    return 20.0 * log10(magnitude)
+}
+
+fun s21PhaseDeg(s21: Complex): Double = atan2(s21.im, s21.re) * 180.0 / Math.PI
+
 fun returnLossDb(gamma: Complex): Double {
     val magnitude = gamma.abs()
     if (magnitude == 0.0) return Double.POSITIVE_INFINITY

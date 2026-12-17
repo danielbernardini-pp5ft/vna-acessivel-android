@@ -66,7 +66,7 @@ class MarkersActivity : AppCompatActivity() {
         val minHeight = (48 * density).toInt()
         val decimals = app.controller.settings.decimalPlaces
         for (marker in markers) {
-            val text = formatMarker(marker, measurement, decimals)
+            val text = formatMarker(marker, measurement, decimals, includeS21 = true)
             val row = TextView(this)
             row.text = text
             row.textSize = 16f
@@ -82,7 +82,7 @@ class MarkersActivity : AppCompatActivity() {
             selectedMarkerId = null
             detailText.text = ""
         } else {
-            detailText.text = formatMarker(selected, measurement, decimals)
+            detailText.text = formatMarker(selected, measurement, decimals, includeS21 = true)
         }
     }
 
@@ -111,7 +111,7 @@ class MarkersActivity : AppCompatActivity() {
             selectedMarkerId = marker.id
             refresh()
             val measurement = controller.measurement!!
-            val text = formatMarker(marker, measurement, controller.settings.decimalPlaces)
+            val text = formatMarker(marker, measurement, controller.settings.decimalPlaces, includeS21 = true)
             detailText.text = text
             detailText.announce(text)
         } catch (exc: Exception) {

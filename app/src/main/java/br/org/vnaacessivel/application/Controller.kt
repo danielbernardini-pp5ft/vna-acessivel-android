@@ -239,13 +239,13 @@ class AppController(
     fun exportCsvText(): String {
         val current = measurement ?: throw ControllerError("Não há medição para exportar.")
         log("CSV preparado para exportação.", "info")
-        return exportCsvText(current)
+        return exportCsvText(current, includeS21 = true)
     }
 
     fun exportTxtText(targetFrequencyHz: Long? = null, swrLimit: Double = 2.0): String {
         val current = measurement ?: throw ControllerError("Não há medição para exportar.")
         log("TXT preparado para exportação.", "info")
-        return exportTxtText(current, swrLimit, targetFrequencyHz)
+        return exportTxtText(current, swrLimit, targetFrequencyHz, includeS21 = true)
     }
 
     fun exportTouchstoneText(): String {

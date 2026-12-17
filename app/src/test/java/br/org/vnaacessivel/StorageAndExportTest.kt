@@ -18,6 +18,9 @@ import br.org.vnaacessivel.domain.fmChannelCategory
 import br.org.vnaacessivel.domain.fmChannelFrequencyHz
 import br.org.vnaacessivel.domain.fmChannels
 import br.org.vnaacessivel.domain.formatGeneral
+import br.org.vnaacessivel.domain.formatPointWithS21
+import br.org.vnaacessivel.domain.s21Db
+import br.org.vnaacessivel.domain.s21PhaseDeg
 import br.org.vnaacessivel.domain.allProfiles
 import br.org.vnaacessivel.domain.hamProfiles
 import org.json.JSONObject
@@ -94,6 +97,32 @@ class StorageAndExportTest {
         assertTrue(lines[0].startsWith("Frequencia_Hz;S11_real;S11_imag;S11_dB;ROE;"))
         assertTrue(lines[1].startsWith("3000000;"))
         assertEquals(11, lines[1].split(";").size)
+    }
+
+    @Test
+    fun s21FormattingAndExportsIncludeTransmission() {
+        val s21 = Complex(1.0011, -0.00035)
+        val point = SweepPoint(87_500_000, Complex(0.005, 0.0), s21)
+        val text = formatPointWithS21(point, 50.0, 3)
+        assertTrue(text.contains("S21 0.010 dB"))
+        assertTrue(text.contains("|S21| 1.001"))
+        assertTrue(text.contains("fase de S21 -0.020 graus"))
+        assertEquals(0.010, s21Db(s21), 0.001)
+        assertEquals(-0.020, s21PhaseDeg(s21), 0.001)
+
+        val measurement = sample()
+        val csv = exportCsvText(measurement, includeS21 = true)
+            .replace("\r\n", "\n").trimEnd('\n').split("\n")
+        assertTrue(csv[0].endsWith(";S21_real;S21_imag;S21_dB;S21_fase_graus"))
+        val firstRow = csv[1].split(";")
+        assertEquals(15, firstRow.size)
+        assertEquals("0.900000000", firstRow[11])
+        assertEquals("0.100000000", firstRow[12])
+        assertTrue(csv[2].endsWith(";;;;"))
+
+        val txt = exportTxtText(measurement, includeS21 = true)
+        assertTrue(txt.contains("Pontos com S21: 1 de 2"))
+        assertTrue(txt.contains("S21 -0.861861 dB"))
     }
 
     @Test
