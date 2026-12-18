@@ -73,6 +73,11 @@ data class BatteryStatus(
     val supported: Boolean = voltageMv != null,
 )
 
+data class SdFile(
+    val name: String,
+    val sizeBytes: Long,
+)
+
 data class DeviceCapabilities(
     val minFrequencyHz: Long? = null,
     val maxFrequencyHz: Long? = null,
@@ -81,6 +86,7 @@ data class DeviceCapabilities(
     val supportsScan: Boolean = false,
     val supportsS21: Boolean = false,
     val supportsCalStatus: Boolean = false,
+    val supportsSdCard: Boolean = false,
     val validated: Boolean = false,
     val notes: List<String> = emptyList(),
 )

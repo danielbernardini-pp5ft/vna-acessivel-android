@@ -37,6 +37,8 @@ class SimulatedTransport(
     val errorCommands: Map<String, String> = emptyMap(),
     val model: String = "NanoVNA (simulado)",
     val firmware: String = "1.2.44-sim",
+    val sdCardPresent: Boolean = true,
+    initialSdFiles: Map<String, ByteArray> = defaultSdFiles(),
 ) : Transport, CapabilitiesHint {
 
     private var open = false
@@ -49,6 +51,7 @@ class SimulatedTransport(
     private var calDone = true
     private var calOn = true
     private var calSlot: Int? = null
+    private val sdFiles = LinkedHashMap(initialSdFiles)
 
     override val capabilitiesHint: DeviceCapabilities = DeviceCapabilities(
         minFrequencyHz = 50_000,
@@ -58,6 +61,7 @@ class SimulatedTransport(
         supportsScan = true,
         supportsS21 = true,
         supportsCalStatus = true,
+        supportsSdCard = true,
         validated = false,
         notes = listOf(
             "Transporte simulado para testes; não é validação de hardware real.",
@@ -104,6 +108,10 @@ class SimulatedTransport(
                 return
             }
         }
+        if (command.startsWith("sd_read ")) {
+            pending = sdReadResponse(command)
+            return
+        }
         pending = (respond(command) + "\r\nch>").toByteArray(Charsets.US_ASCII)
     }
 
@@ -116,12 +124,42 @@ class SimulatedTransport(
         if (pending.isEmpty()) {
             throw TransportTimeout("Tempo esgotado aguardando resposta simulada.")
         }
-        var data = pending
-        pending = ByteArray(0)
-        if (!containsMarker(data, marker)) {
-            data += marker
+        val index = indexOfMarker(pending, marker)
+        if (index < 0) {
+            val data = pending
+            pending = ByteArray(0)
+            return data
         }
+        val end = index + marker.size
+        val data = pending.copyOfRange(0, end)
+        pending = pending.copyOfRange(end, pending.size)
         return data
+    }
+
+    override fun readExact(count: Int, timeoutSeconds: Double): ByteArray {
+        if (!open) throw TransportException("Equipamento desconectado.")
+        if (timeoutNext) {
+            timeoutNext = false
+            throw TransportTimeout("Tempo esgotado aguardando resposta simulada.")
+        }
+        if (count <= 0) return ByteArray(0)
+        if (pending.size < count) {
+            throw TransportTimeout("Tempo esgotado aguardando resposta simulada.")
+        }
+        val data = pending.copyOfRange(0, count)
+        pending = pending.copyOfRange(count, pending.size)
+        return data
+    }
+
+    private fun indexOfMarker(data: ByteArray, marker: ByteArray): Int {
+        if (marker.isEmpty() || data.size < marker.size) return -1
+        outer@ for (index in 0..data.size - marker.size) {
+            for (offset in marker.indices) {
+                if (data[index + offset] != marker[offset]) continue@outer
+            }
+            return index
+        }
+        return -1
     }
 
     private fun containsMarker(data: ByteArray, marker: ByteArray): Boolean {
@@ -158,6 +196,9 @@ class SimulatedTransport(
                 "resume:              usage: resume\r\n" +
                 "SN:                  usage: Show serial number\r\n" +
                 "vbat:                usage: Show battery voltage\r\n" +
+                "sd_list:             usage: sd_list {pattern}\r\n" +
+                "sd_read:             usage: sd_read {filename}\r\n" +
+                "sd_delete:           usage: sd_delete {filename}\r\n" +
                 "version:             usage: Show NanoVNA version\r\n" +
                 "info:                usage: NanoVNA info"
         command == "SN" -> "SIM0001"
@@ -225,8 +266,47 @@ class SimulatedTransport(
         }
         command == "edelay" -> "0.000000"
         command == "vbat" -> "4123mV"
+        command == "sd_list" || command.startsWith("sd_list ") -> {
+            when {
+                !sdCardPresent -> "err: no card"
+                else -> sdFiles.entries.joinToString("\r\n") { "${it.key} ${it.value.size}" }
+            }
+        }
+        command.startsWith("sd_delete ") -> {
+            val name = command.removePrefix("sd_delete ").trim()
+            when {
+                !sdCardPresent -> "err: no card"
+                sdFiles.remove(name) != null -> "delete: $name OK"
+                else -> "delete: $name err"
+            }
+        }
         command.startsWith("capture") -> "capture"
         else -> "Command not recognised."
+    }
+
+    private fun sdReadResponse(command: String): ByteArray {
+        val name = command.removePrefix("sd_read ").trim()
+        val error = when {
+            !sdCardPresent -> "err: no card"
+            !sdFiles.containsKey(name) -> "err: no file"
+            else -> null
+        }
+        if (error != null) {
+            return (command + "\r\n" + error + "\r\nch> ").toByteArray(Charsets.US_ASCII)
+        }
+        val data = sdFiles.getValue(name)
+        return ByteArrayOutputStream().apply {
+            write((command + "\r\n").toByteArray(Charsets.US_ASCII))
+            val size = data.size
+            write(byteArrayOf(
+                (size and 0xFF).toByte(),
+                ((size shr 8) and 0xFF).toByte(),
+                ((size shr 16) and 0xFF).toByte(),
+                ((size shr 24) and 0xFF).toByte(),
+            ))
+            write(data)
+            write("ch> ".toByteArray(Charsets.US_ASCII))
+        }.toByteArray()
     }
 
     private fun calStatusText(): String {
@@ -357,6 +437,20 @@ class SimulatedTransport(
     companion object {
         const val MIN_POINTS = 11
         const val MAX_POINTS = 201
+        const val SIM_SD_CAL = "cal_fm.cal"
+        const val SIM_SD_S2P = "medicao_fm.s2p"
+
+        fun defaultSdFiles(): Map<String, ByteArray> = linkedMapOf(
+            SIM_SD_CAL to byteArrayOf(
+                0x52, 0x4E, 0x4F, 0x43, // magic binário
+                0x0D, 0x0A, 0x63, 0x68, 0x3E, // inclui \r\nch> para testar leitura binária
+                0x01, 0x02, 0x03, 0x04,
+            ),
+            SIM_SD_S2P to (
+                "!File created by NanoVNA\r\n# Hz S RI R 50\r\n" +
+                    "100000000 0.1 0.0 0.9 0.0 0 0 0 0\r\n"
+                ).toByteArray(Charsets.US_ASCII),
+        )
 
         fun frequencies(start: Long, stop: Long, points: Int): List<Long> {
             if (points <= 1) return listOf(start)

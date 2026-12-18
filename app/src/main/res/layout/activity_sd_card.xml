@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="56dp" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
+
+        <br.org.vnaacessivel.ui.ContentLinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="@dimen/screen_padding">
+
+            <TextView
+                android:id="@+id/sdEquipmentText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:text="Equipamento: desconectado."
+                android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:accessibilityHeading="true"
+                android:text="Cartão microSD do NanoVNA"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:text="O cartão microSD do NanoVNA serve para guardar calibrações (.cal), medições S1P/S2P, capturas de tela e despejo de firmware. Pelo USB, o firmware permite listar, ler e excluir arquivos. Para salvar uma calibração no cartão, abrir um arquivo ou carregar uma calibração, use o menu SD CARD na tela do próprio NanoVNA."
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/buttonRefreshSd"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:minHeight="56dp"
+                android:text="Atualizar lista do cartão SD" />
+
+            <TextView
+                android:id="@+id/sdStatusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:accessibilityLiveRegion="polite"
+                android:text="Conecte o equipamento para acessar o cartão SD."
+                android:textSize="16sp" />
+
+            <LinearLayout
+                android:id="@+id/sdFilesContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </br.org.vnaacessivel.ui.ContentLinearLayout>
+    </ScrollView>
+</LinearLayout>

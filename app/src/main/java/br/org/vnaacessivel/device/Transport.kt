@@ -22,6 +22,10 @@ interface Transport {
     fun close()
     fun write(data: ByteArray)
     fun readUntil(marker: ByteArray, timeoutSeconds: Double): ByteArray
+    /** Lê exatamente [count] bytes; usado em respostas binárias como `sd_read`. */
+    fun readExact(count: Int, timeoutSeconds: Double): ByteArray {
+        throw TransportException("Leitura binária não suportada por este transporte.")
+    }
     fun resetInputBuffer()
 }
 

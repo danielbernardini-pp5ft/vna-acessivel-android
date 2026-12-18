@@ -67,6 +67,11 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
+            android:name=".ui.SdCardActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.ToolsActivity" />
+
+        <activity
             android:name=".ui.SettingsActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />

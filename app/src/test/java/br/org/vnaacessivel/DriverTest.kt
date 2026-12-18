@@ -36,6 +36,7 @@ class DriverTest {
         assertTrue(caps.supportsScan)
         assertTrue(caps.supportsS21)
         assertTrue(caps.supportsCalStatus)
+        assertTrue(caps.supportsSdCard)
         assertFalse(caps.validated)
         assertTrue(caps.notes.isNotEmpty())
         val battery = driver.readBatteryStatus()
@@ -73,6 +74,53 @@ class DriverTest {
         assertTrue(transport.calls.contains("sweep 3000000 30000000 11"))
         assertTrue(transport.calls.contains("frequencies"))
         assertTrue(transport.calls.contains("data 0"))
+    }
+
+    @Test
+    fun listsReadsAndDeletesSdFiles() {
+        val driver = NanoVna(SimulatedTransport())
+        driver.connect()
+        val files = driver.listSdFiles()
+        assertEquals(2, files.size)
+        val cal = files.first { it.name == SimulatedTransport.SIM_SD_CAL }
+        assertEquals(13L, cal.sizeBytes)
+        val data = driver.readSdFile(cal.name)
+        assertTrue(data.contentEquals(SimulatedTransport.defaultSdFiles().getValue(cal.name)))
+        // O conteúdo contém a sequência \r\nch>, que não pode encerrar a leitura antes da hora.
+        assertEquals(13, data.size)
+        val s2p = String(driver.readSdFile(SimulatedTransport.SIM_SD_S2P), Charsets.US_ASCII)
+        assertTrue(s2p.contains("# Hz S RI R 50"))
+        val result = driver.deleteSdFile(cal.name)
+        assertTrue(result.contains("delete: cal_fm.cal OK"))
+        assertEquals(1, driver.listSdFiles().size)
+        val missing = assertThrows(DeviceException::class.java) { driver.readSdFile(cal.name) }
+        assertTrue(missing.message!!.contains("não encontrado"))
+        val deleteMissing = assertThrows(DeviceException::class.java) { driver.deleteSdFile(cal.name) }
+        assertTrue(deleteMissing.message!!.contains("Não foi possível excluir"))
+        driver.disconnect()
+    }
+
+    @Test
+    fun sdCardAbsentAndInvalidNames() {
+        val noCard = NanoVna(SimulatedTransport(sdCardPresent = false))
+        noCard.connect()
+        val listError = assertThrows(DeviceException::class.java) { noCard.listSdFiles() }
+        assertTrue(listError.message!!.contains("Cartão microSD não encontrado"))
+        val readError = assertThrows(DeviceException::class.java) {
+            noCard.readSdFile(SimulatedTransport.SIM_SD_CAL)
+        }
+        assertTrue(readError.message!!.contains("Cartão microSD não encontrado"))
+        val deleteError = assertThrows(DeviceException::class.java) {
+            noCard.deleteSdFile(SimulatedTransport.SIM_SD_CAL)
+        }
+        assertTrue(deleteError.message!!.contains("Cartão microSD não encontrado"))
+
+        val driver = NanoVna(SimulatedTransport())
+        driver.connect()
+        assertThrows(DeviceException::class.java) { driver.readSdFile("arquivo com espaco.cal") }
+        assertThrows(DeviceException::class.java) { driver.readSdFile("aspas\"cal.cal") }
+        assertThrows(DeviceException::class.java) { driver.deleteSdFile("arquivo com espaco.cal") }
+        driver.disconnect()
     }
 
     @Test

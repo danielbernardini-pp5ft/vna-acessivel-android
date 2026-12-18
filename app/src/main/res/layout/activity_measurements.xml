@@ -15,11 +15,12 @@
         android:layout_height="match_parent"
         android:fillViewport="true">
 
-        <LinearLayout
+        <br.org.vnaacessivel.ui.ContentLinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="@dimen/screen_padding"
+            android:layout_gravity="center_horizontal">
 
             <TextView
                 android:id="@+id/emptyText"
@@ -159,6 +160,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
-        </LinearLayout>
+        </br.org.vnaacessivel.ui.ContentLinearLayout>
     </ScrollView>
 </LinearLayout>

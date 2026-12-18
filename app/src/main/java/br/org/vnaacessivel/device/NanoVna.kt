@@ -4,6 +4,7 @@ import br.org.vnaacessivel.domain.BatteryStatus
 import br.org.vnaacessivel.domain.Complex
 import br.org.vnaacessivel.domain.DeviceCapabilities
 import br.org.vnaacessivel.domain.DeviceInfo
+import br.org.vnaacessivel.domain.SdFile
 import br.org.vnaacessivel.domain.SweepConfig
 import br.org.vnaacessivel.domain.SweepPoint
 import br.org.vnaacessivel.domain.parseBatteryMillivolts
@@ -220,6 +221,127 @@ class NanoVna(
     }
 
     @Synchronized
+    fun listSdFiles(): List<SdFile> {
+        if (!connected) throw DeviceException("Conecte o equipamento para listar o cartão SD.")
+        val response = command("sd_list", max(defaultTimeout, 6.0)).trim()
+        if (response.isEmpty()) return emptyList()
+        if (response.contains("err: no card", ignoreCase = true)) {
+            throw DeviceException("Cartão microSD não encontrado ou não inserido no NanoVNA.")
+        }
+        val lower = response.lowercase()
+        if (lower.contains("sd_list?") || lower.contains("usage:") ||
+            lower.contains("not recognised") || lower.contains("not recognized")
+        ) {
+            throw DeviceException("Este firmware não oferece a listagem do cartão SD.")
+        }
+        return parseSdFileList(response)
+    }
+
+    @Synchronized
+    fun readSdFile(name: String): ByteArray {
+        if (!connected) throw DeviceException("Conecte o equipamento para ler o cartão SD.")
+        validateSdFileName(name)
+        val commandText = "sd_read $name"
+        val echo = (commandText + "\r\n").toByteArray(Charsets.US_ASCII)
+        try {
+            transport.resetInputBuffer()
+            transport.write((commandText + "\r").toByteArray(Charsets.US_ASCII))
+            val header = transport.readExact(echo.size + 4, 8.0)
+            if (!header.copyOfRange(0, echo.size).contentEquals(echo)) {
+                val rest = runCatching { transport.readUntil(PROMPT, 2.0) }.getOrNull()
+                val raw = String(header + (rest ?: ByteArray(0)), Charsets.US_ASCII)
+                    .replace("ch>", "")
+                    .trim()
+                throw DeviceException(
+                    "Resposta inesperada ao ler \"$name\" do cartão SD: " +
+                        raw.take(160)
+                )
+            }
+            val offset = echo.size
+            val size = (header[offset].toLong() and 0xFF) or
+                ((header[offset + 1].toLong() and 0xFF) shl 8) or
+                ((header[offset + 2].toLong() and 0xFF) shl 16) or
+                ((header[offset + 3].toLong() and 0xFF) shl 24)
+            if (size > MAX_SD_FILE_BYTES) {
+                val rest = runCatching { transport.readUntil(PROMPT, 2.0) }.getOrNull()
+                val raw = String(
+                    header.copyOfRange(offset, offset + 4) + (rest ?: ByteArray(0)),
+                    Charsets.US_ASCII,
+                ).replace("ch>", "").trim()
+                throw DeviceException(describeSdReadError(raw, name))
+            }
+            val data = if (size > 0L) {
+                val timeout = max(10.0, 8.0 + size / 100_000.0)
+                transport.readExact(size.toInt(), timeout)
+            } else {
+                ByteArray(0)
+            }
+            runCatching { transport.readUntil(PROMPT, 5.0) }
+            return data
+        } catch (exc: TransportTimeout) {
+            throw DeviceException("Tempo esgotado ao ler \"$name\" do cartão SD.")
+        } catch (exc: TransportException) {
+            connected = false
+            throw DeviceException(exc.message ?: "Falha de comunicação ao ler o cartão SD.")
+        }
+    }
+
+    @Synchronized
+    fun deleteSdFile(name: String): String {
+        if (!connected) throw DeviceException("Conecte o equipamento para excluir do cartão SD.")
+        validateSdFileName(name)
+        val response = command("sd_delete $name", max(defaultTimeout, 6.0)).trim()
+        if (response.contains("err: no card", ignoreCase = true)) {
+            throw DeviceException("Cartão microSD não encontrado ou não inserido no NanoVNA.")
+        }
+        if (response.contains("delete:", ignoreCase = true) && response.endsWith(" OK")) {
+            return response
+        }
+        throw DeviceException(
+            "Não foi possível excluir \"$name\" do cartão SD." +
+                if (response.isNotEmpty()) " Resposta: $response" else ""
+        )
+    }
+
+    private fun validateSdFileName(name: String) {
+        if (name.isBlank() || name.length > 48) {
+            throw DeviceException("Nome de arquivo do cartão SD inválido: \"$name\".")
+        }
+        if (name.any { it.code < 0x20 || it == ' ' || it == '\t' || it == '"' || it == '\'' }) {
+            throw DeviceException(
+                "O console do NanoVNA não aceita nomes com espaços ou aspas: \"$name\"."
+            )
+        }
+    }
+
+    private fun parseSdFileList(response: String): List<SdFile> {
+        val files = mutableListOf<SdFile>()
+        for (rawLine in response.split('\n')) {
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("ch>")) continue
+            val split = line.lastIndexOf(' ')
+            if (split <= 0) continue
+            val name = line.substring(0, split).trim()
+            val size = line.substring(split + 1).trim().toLongOrNull() ?: continue
+            if (name.isEmpty() || name == "." || name == "..") continue
+            files.add(SdFile(name, size))
+        }
+        return files.sortedBy { it.name.lowercase() }
+    }
+
+    private fun describeSdReadError(raw: String, name: String): String {
+        val lower = raw.lowercase()
+        return when {
+            lower.contains("no card") ->
+                "Cartão microSD não encontrado ou não inserido no NanoVNA."
+            lower.contains("no file") -> "Arquivo \"$name\" não encontrado no cartão SD."
+            lower.contains("sd_read?") || lower.contains("usage:") ->
+                "Este firmware não oferece a leitura de arquivos do cartão SD."
+            else -> "Falha ao ler \"$name\" do cartão SD. Resposta: ${raw.take(160)}"
+        }
+    }
+
+    @Synchronized
     fun applySweepConfig(config: SweepConfig): String {
         if (!connected) {
             throw DeviceException("Conecte o equipamento antes de aplicar a faixa de frequência.")
@@ -370,6 +492,8 @@ class NanoVna(
         var supportsScan = Regex("\\bscan\\b").containsMatchIn(helpText)
         var supportsCal = Regex("\\bcal\\b").containsMatchIn(helpText)
         var supportsS21 = supportsScan
+        val supportsSdCard = Regex("\\bsd_list\\b").containsMatchIn(helpText) &&
+            Regex("\\bsd_read\\b").containsMatchIn(helpText)
         val notes = mutableListOf<String>()
         var minPoints = 2
         var maxPoints: Int? = null
@@ -404,6 +528,7 @@ class NanoVna(
             supportsScan = supportsScan,
             supportsS21 = supportsS21,
             supportsCalStatus = supportsCal,
+            supportsSdCard = supportsSdCard,
             validated = validated,
             notes = notes,
         )
@@ -419,6 +544,7 @@ class NanoVna(
         val PROMPT = "ch>".toByteArray(Charsets.US_ASCII)
         const val DEFAULT_TIMEOUT = 3.0
         const val CAL_TIMEOUT = 10.0
+        private const val MAX_SD_FILE_BYTES = 32L * 1024L * 1024L
 
         private val MULTIPLIERS = mapOf(
             "" to 1.0,

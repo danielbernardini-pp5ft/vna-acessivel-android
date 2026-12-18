@@ -15,11 +15,12 @@
         android:layout_height="match_parent"
         android:fillViewport="true">
 
-        <LinearLayout
+        <br.org.vnaacessivel.ui.ContentLinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="@dimen/screen_padding"
+            android:layout_gravity="center_horizontal">
 
             <TextView
                 android:id="@+id/versionText"
@@ -65,6 +66,6 @@
                 android:layout_height="wrap_content"
                 android:text="O aplicativo verifica atualizações ao abrir e a cada 6 horas em segundo plano. Quando houver uma versão nova, ele baixa e confere o arquivo automaticamente. A instalação final é confirmada por você na tela do Android; por segurança, o sistema não permite instalar sem essa confirmação."
                 android:textSize="16sp" />
-        </LinearLayout>
+        </br.org.vnaacessivel.ui.ContentLinearLayout>
     </ScrollView>
 </LinearLayout>

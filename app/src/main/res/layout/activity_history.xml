@@ -10,27 +10,32 @@
         android:layout_height="wrap_content"
         android:minHeight="56dp" />
 
-    <Button
-        android:id="@+id/buttonCopyHistory"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginEnd="16dp"
-        android:minHeight="56dp"
-        android:text="Copiar histórico" />
-
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:fillViewport="true">
 
-        <TextView
-            android:id="@+id/historyText"
+        <br.org.vnaacessivel.ui.ContentLinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:padding="16dp"
-            android:textIsSelectable="true"
-            android:textSize="16sp" />
+            android:layout_gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="@dimen/screen_padding">
+
+            <Button
+                android:id="@+id/buttonCopyHistory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:minHeight="56dp"
+                android:text="Copiar histórico" />
+
+            <TextView
+                android:id="@+id/historyText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textIsSelectable="true"
+                android:textSize="16sp" />
+        </br.org.vnaacessivel.ui.ContentLinearLayout>
     </ScrollView>
 </LinearLayout>

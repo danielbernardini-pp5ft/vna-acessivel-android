@@ -12,6 +12,7 @@ import br.org.vnaacessivel.domain.DeviceCapabilities
 import br.org.vnaacessivel.domain.DeviceInfo
 import br.org.vnaacessivel.domain.Marker
 import br.org.vnaacessivel.domain.Measurement
+import br.org.vnaacessivel.domain.SdFile
 import br.org.vnaacessivel.domain.SweepConfig
 import br.org.vnaacessivel.domain.SwrMaximum
 import br.org.vnaacessivel.domain.interpolateAtFrequency
@@ -307,6 +308,15 @@ class AppController(
 
     fun loadCalibration(slot: Int): String =
         requireDevice("Conecte o equipamento para recuperar a calibração.").loadCalibration(slot)
+
+    fun listSdFiles(): List<SdFile> =
+        requireDevice("Conecte o equipamento para listar o cartão SD.").listSdFiles()
+
+    fun readSdFile(name: String): ByteArray =
+        requireDevice("Conecte o equipamento para ler o cartão SD.").readSdFile(name)
+
+    fun deleteSdFile(name: String): String =
+        requireDevice("Conecte o equipamento para excluir do cartão SD.").deleteSdFile(name)
 
     fun validateSweepConfig(startHz: Long, stopHz: Long, points: Int) {
         val driver = device ?: throw DeviceException("Conecte o equipamento antes de validar a faixa.")

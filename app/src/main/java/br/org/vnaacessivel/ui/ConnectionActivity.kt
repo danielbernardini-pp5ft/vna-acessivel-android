@@ -298,6 +298,7 @@ class ConnectionActivity : AppCompatActivity() {
                 )
                 lines.add("Varredura pelo comando scan: " + if (caps.supportsScan) "suportada" else "não detectada")
                 lines.add("Estado de calibração consultável: " + if (caps.supportsCalStatus) "sim" else "não detectado")
+                lines.add("Cartão SD (comandos do firmware): " + if (caps.supportsSdCard) "disponível" else "não detectado")
                 lines.add("Validação com hardware real: " + if (caps.validated) "registrada" else "pendente")
                 if (caps.notes.isNotEmpty()) {
                     lines.add("Observações:")

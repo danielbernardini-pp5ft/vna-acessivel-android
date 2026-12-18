@@ -33,6 +33,7 @@ class SimulatedTransportTest {
         assertTrue(info.contains("50k ~ 1.5GHz"))
         assertEquals("1.2.44-sim", command(transport, "version"))
         assertTrue(command(transport, "help").contains("scan"))
+        assertTrue(command(transport, "help").contains("sd_list"))
         assertEquals("SIM0001", command(transport, "SN"))
     }
 
@@ -73,6 +74,19 @@ class SimulatedTransportTest {
         assertTrue(command(transport, "cal").contains("cal'ed") == false)
         assertEquals("Command not recognised.", command(transport, "cal inventado"))
         assertEquals("4123mV", command(transport, "vbat"))
+    }
+
+    @Test
+    fun sdCommandsListAndDelete() {
+        val transport = SimulatedTransport()
+        transport.open()
+        val list = command(transport, "sd_list")
+        assertTrue(list.contains("cal_fm.cal 13"))
+        assertTrue(list.contains("medicao_fm.s2p "))
+        assertEquals("delete: cal_fm.cal OK", command(transport, "sd_delete cal_fm.cal"))
+        assertFalse(command(transport, "sd_list").contains("cal_fm.cal"))
+        assertTrue(command(transport, "sd_delete cal_fm.cal").contains("err"))
+        assertTrue(command(transport, "sd_read falta.cal").contains("err: no file"))
     }
 
     @Test

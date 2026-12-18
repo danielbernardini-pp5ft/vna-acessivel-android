@@ -273,6 +273,50 @@ class UsbCdcTransport(
         throw TransportTimeout("Tempo esgotado aguardando resposta do equipamento.")
     }
 
+    override fun readExact(count: Int, timeoutSeconds: Double): ByteArray {
+        val conn = connection
+        val endpoint = endpointIn
+        if (!opened || conn == null || endpoint == null) {
+            throw TransportException("A porta serial USB não está aberta.")
+        }
+        if (count <= 0) return ByteArray(0)
+        val deadline = System.nanoTime() + (timeoutSeconds * 1_000_000_000.0).toLong()
+        val output = ByteArrayOutputStream()
+        if (readBuffer.isNotEmpty()) {
+            val take = min(count, readBuffer.size)
+            output.write(readBuffer, 0, take)
+            readBuffer = if (take == readBuffer.size) {
+                ByteArray(0)
+            } else {
+                readBuffer.copyOfRange(take, readBuffer.size)
+            }
+        }
+        val chunk = ByteArray(MAX_PACKET)
+        while (output.size() < count) {
+            val remainingMs = ((deadline - System.nanoTime()) / 1_000_000L)
+            if (remainingMs <= 0) break
+            val waitMs = min(remainingMs, POLL_TIMEOUT_MS.toLong()).toInt().coerceAtLeast(1)
+            val received = try {
+                conn.bulkTransfer(endpoint, chunk, chunk.size, waitMs)
+            } catch (exc: Exception) {
+                throw TransportException("Falha ao ler da porta serial USB: ${exc.message}")
+            }
+            if (received > 0) {
+                val need = count - output.size()
+                val take = min(need, received)
+                output.write(chunk, 0, take)
+                if (received > take) {
+                    val leftover = chunk.copyOfRange(take, received)
+                    readBuffer = leftover + readBuffer
+                }
+            }
+        }
+        if (output.size() < count) {
+            throw TransportTimeout("Tempo esgotado aguardando resposta do equipamento.")
+        }
+        return output.toByteArray()
+    }
+
     override fun resetInputBuffer() {
         readBuffer = ByteArray(0)
         val conn = connection
