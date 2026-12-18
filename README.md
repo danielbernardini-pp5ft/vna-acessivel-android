@@ -5,8 +5,9 @@ Aplicativo Android nativo, com suporte a TalkBack, para operar o NanoVNA e model
 ## Recursos
 
 - Conexão USB com NanoVNA e modelos compatíveis, além de simulador sem hardware.
-- Varredura, medições, marcadores interpolados, S21 acessível (dB, módulo e fase), histórico e exportação JSON/CSV/TXT/Touchstone.
+- Varredura, medições, marcadores interpolados, S21 acessível (dB, módulo, fase e atraso de grupo), ressonância, largura de banda automática, fator Q, bateria do NanoVNA (tensão via comando vbat), histórico e exportação JSON/CSV/TXT/Touchstone.
 - Calibração OPEN/SHORT/LOAD/THRU/ISOLN, DONE, CAL ON/OFF e slots 0 a 4.
+- Assistente de calibração guiado passo a passo: OSL de 1 porta ou OSL + THRU + ISOLN de 2 portas, com conferência por varredura com carga LOAD de 50 Ω e salvamento em slot.
 - Registro local das calibrações salvas: nome, faixa, pontos e data, exibido na tela de Calibração.
 - Atualização automática via manifesto JSON publicado nas releases do GitHub.
 

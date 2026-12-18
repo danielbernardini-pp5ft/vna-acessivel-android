@@ -113,16 +113,53 @@ class StorageAndExportTest {
         val measurement = sample()
         val csv = exportCsvText(measurement, includeS21 = true)
             .replace("\r\n", "\n").trimEnd('\n').split("\n")
-        assertTrue(csv[0].endsWith(";S21_real;S21_imag;S21_dB;S21_fase_graus"))
+        assertTrue(csv[0].endsWith(";S21_real;S21_imag;S21_dB;S21_fase_graus;Atraso_grupo_s"))
         val firstRow = csv[1].split(";")
-        assertEquals(15, firstRow.size)
+        assertEquals(16, firstRow.size)
         assertEquals("0.900000000", firstRow[11])
         assertEquals("0.100000000", firstRow[12])
-        assertTrue(csv[2].endsWith(";;;;"))
+        assertEquals("", firstRow[15])
+        assertTrue(csv[2].endsWith(";;;;;"))
 
         val txt = exportTxtText(measurement, includeS21 = true)
         assertTrue(txt.contains("Pontos com S21: 1 de 2"))
         assertTrue(txt.contains("S21 -0.861861 dB"))
+        assertTrue(txt.contains("Métricas automáticas"))
+        assertTrue(txt.contains("Frequência de ressonância"))
+    }
+
+    @Test
+    fun groupDelayAppearsInPointTextCsvAndTxt() {
+        val delay = 2.0e-9
+        val points = (0..2).map { index ->
+            val frequency = 100_000_000L + index * 1_000_000L
+            val phase = -2.0 * Math.PI * frequency * delay
+            SweepPoint(
+                frequency,
+                Complex(0.0, 0.0),
+                Complex(kotlin.math.cos(phase), kotlin.math.sin(phase)),
+            )
+        }
+        val measurement = Measurement(
+            config = SweepConfig(100_000_000L, 102_000_000L, 3),
+            points = points,
+            device = DeviceInfo("NanoVNA-H4", "1.2.44", "SERIAL1", "info", "help", true),
+        )
+        val pointText = formatPointWithS21(points[1], 50.0, 3, 2e-9)
+        assertTrue(pointText.contains("atraso de grupo 2.000 ns"))
+
+        val csv = exportCsvText(measurement, includeS21 = true)
+            .replace("\r\n", "\n").trimEnd('\n').split("\n")
+        assertEquals(16, csv[0].split(";").size)
+        val rows = csv.drop(1).map { it.split(";") }
+        assertEquals(16, rows[0].size)
+        assertEquals(2.0e-9, rows[1][15].toDouble(), 1e-12)
+        assertEquals(2.0e-9, rows[2][15].toDouble(), 1e-12)
+
+        val txt = exportTxtText(measurement, includeS21 = true)
+        assertTrue(txt.contains("atraso de grupo"))
+        assertTrue(txt.contains("Frequência de ressonância"))
+        assertTrue(txt.contains("S21: pico de ganho"))
     }
 
     @Test

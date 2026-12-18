@@ -3,6 +3,7 @@ package br.org.vnaacessivel.application
 import br.org.vnaacessivel.domain.Measurement
 import br.org.vnaacessivel.domain.formatGeneral
 import br.org.vnaacessivel.domain.formatMeasurementSummary
+import br.org.vnaacessivel.domain.groupDelaySecondsAtPoint
 import br.org.vnaacessivel.domain.metricsForPoint
 import br.org.vnaacessivel.domain.s21Db
 import br.org.vnaacessivel.domain.s21PhaseDeg
@@ -28,6 +29,7 @@ val S21_CSV_HEADER = listOf(
     "S21_imag",
     "S21_dB",
     "S21_fase_graus",
+    "Atraso_grupo_s",
 )
 
 fun exportCsvText(measurement: Measurement, includeS21: Boolean = false): String {
@@ -35,7 +37,7 @@ fun exportCsvText(measurement: Measurement, includeS21: Boolean = false): String
     val header = if (hasS21) CSV_HEADER + S21_CSV_HEADER else CSV_HEADER
     val builder = StringBuilder()
     builder.append(header.joinToString(";")).append("\r\n")
-    for (point in measurement.points) {
+    for ((index, point) in measurement.points.withIndex()) {
         val metrics = metricsForPoint(point, measurement.z0)
         val row = mutableListOf(
             point.frequencyHz.toString(),
@@ -53,12 +55,14 @@ fun exportCsvText(measurement: Measurement, includeS21: Boolean = false): String
         if (hasS21) {
             val s21 = point.s21
             if (s21 != null) {
+                val groupDelay = groupDelaySecondsAtPoint(measurement.points, index)
                 row.add(String.format(java.util.Locale.US, "%.9f", s21.re))
                 row.add(String.format(java.util.Locale.US, "%.9f", s21.im))
                 row.add(number(s21Db(s21)))
                 row.add(number(s21PhaseDeg(s21)))
+                row.add(number(groupDelay))
             } else {
-                row.addAll(listOf("", "", "", ""))
+                row.addAll(listOf("", "", "", "", ""))
             }
         }
         builder.append(row.joinToString(";")).append("\r\n")
@@ -75,11 +79,14 @@ fun exportTxtText(
     val lines = mutableListOf(
         formatMeasurementSummary(measurement, includeS21 = includeS21),
         "",
-        formatAnalysis(analyze(measurement, targetFrequencyHz, swrLimit)),
+        formatAnalysis(
+            analyze(measurement, targetFrequencyHz, swrLimit),
+            includeAdvanced = includeS21,
+        ),
         "",
         "Pontos medidos",
     )
-    for (point in measurement.points) {
+    for ((index, point) in measurement.points.withIndex()) {
         val metrics = metricsForPoint(point, measurement.z0)
         lines.add(
             "${point.frequencyHz} Hz; " +
@@ -92,9 +99,11 @@ fun exportTxtText(
                 "fase de S11 ${text(metrics.s11PhaseDeg)} graus; " +
                 "perda de retorno ${text(metrics.returnLossDb)} dB" +
                 if (includeS21 && point.s21 != null) {
+                    val groupDelay = groupDelaySecondsAtPoint(measurement.points, index)
                     "; S21 ${text(s21Db(point.s21))} dB; " +
                         "|S21| ${text(point.s21.abs())}; " +
-                        "fase de S21 ${text(s21PhaseDeg(point.s21))} graus"
+                        "fase de S21 ${text(s21PhaseDeg(point.s21))} graus; " +
+                        "atraso de grupo ${text(groupDelay)} s"
                 } else {
                     ""
                 }

@@ -6,8 +6,17 @@ import br.org.vnaacessivel.domain.DeviceInfo
 import br.org.vnaacessivel.domain.Measurement
 import br.org.vnaacessivel.domain.SweepConfig
 import br.org.vnaacessivel.domain.SweepPoint
+import br.org.vnaacessivel.domain.batteryPercentEstimate
 import br.org.vnaacessivel.domain.formatAngle
+import br.org.vnaacessivel.domain.formatBatteryReading
 import br.org.vnaacessivel.domain.formatDb
+import br.org.vnaacessivel.domain.formatGroupDelay
+import br.org.vnaacessivel.domain.formatQ
+import br.org.vnaacessivel.domain.groupDelaySecondsAtFrequency
+import br.org.vnaacessivel.domain.groupDelaySecondsAtPoint
+import br.org.vnaacessivel.domain.parseBatteryMillivolts
+import br.org.vnaacessivel.domain.swrFromGamma
+import br.org.vnaacessivel.domain.zeroReactanceFrequencyHz
 import br.org.vnaacessivel.domain.formatFrequencyHz
 import br.org.vnaacessivel.domain.formatImpedance
 import br.org.vnaacessivel.domain.formatNumber
@@ -20,7 +29,6 @@ import br.org.vnaacessivel.domain.minSwrPoint
 import br.org.vnaacessivel.domain.nearestPoint
 import br.org.vnaacessivel.domain.returnLossDb
 import br.org.vnaacessivel.domain.s11Db
-import br.org.vnaacessivel.domain.swrFromGamma
 import br.org.vnaacessivel.domain.swrRegions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -148,7 +156,85 @@ class CalculationsTest {
     }
 
     @Test
+    fun groupDelayFromS21PhaseSlope() {
+        val delay = 2.0e-9
+        val points = (0..2).map { index ->
+            val frequency = 100_000_000L + index * 1_000_000L
+            val phase = -2.0 * Math.PI * frequency * delay
+            SweepPoint(
+                frequency,
+                Complex(0.0, 0.0),
+                Complex(kotlin.math.cos(phase), kotlin.math.sin(phase)),
+            )
+        }
+        assertEquals(delay, groupDelaySecondsAtPoint(points, 1)!!, 1e-13)
+        assertEquals(delay, groupDelaySecondsAtPoint(points, 0)!!, 1e-13)
+        assertEquals(delay, groupDelaySecondsAtPoint(points, 2)!!, 1e-13)
+        assertEquals(delay, groupDelaySecondsAtFrequency(points, 101_500_000L)!!, 1e-13)
+        assertNull(groupDelaySecondsAtPoint(points.map { it.copy(s21 = null) }, 1))
+    }
+
+    @Test
+    fun zeroReactanceFindsCrossing() {
+        fun gammaFor(x: Double): Complex {
+            val z = Complex(50.0, x)
+            return (z - Complex(50.0, 0.0)) / (z + Complex(50.0, 0.0))
+        }
+        val points = listOf(
+            SweepPoint(1_000_000L, gammaFor(-10.0)),
+            SweepPoint(2_000_000L, gammaFor(10.0)),
+        )
+        assertEquals(1_500_000L, zeroReactanceFrequencyHz(points))
+    }
+
+    @Test
+    fun analysisComputesResonanceBandwidthAndQ() {
+        val points = listOf(
+            SweepPoint(1_000_000L, Complex(0.5, 0.0), Complex(0.8, 0.0)),
+            SweepPoint(2_000_000L, Complex(0.2, 0.0), Complex(0.9, 0.0)),
+            SweepPoint(3_000_000L, Complex(0.1, 0.0), Complex(1.0, 0.0)),
+            SweepPoint(4_000_000L, Complex(0.2, 0.0), Complex(0.9, 0.0)),
+            SweepPoint(5_000_000L, Complex(0.5, 0.0), Complex(0.8, 0.0)),
+        )
+        val measurement = Measurement(
+            config = SweepConfig(1_000_000L, 5_000_000L, 5),
+            points = points,
+            device = DeviceInfo(),
+        )
+        val result = analyze(measurement, null, 2.0)
+        assertEquals(3_000_000L, result.minFrequencyHz)
+        assertEquals(2_000_000L, result.bandStartHz)
+        assertEquals(4_000_000L, result.bandEndHz)
+        assertEquals(2_000_000L, result.bandwidthHz)
+        assertEquals(1.5, result.qFactor!!, 1e-9)
+        assertTrue(!result.bandwidthLimitedBySweep)
+        assertEquals(3_000_000L, result.s21PeakFrequencyHz)
+        assertEquals(0.0, result.s21PeakDb!!, 1e-9)
+        assertEquals(4_000_000L, result.s21Bandwidth3DbHz)
+        assertEquals(0.75, result.s21QFactor!!, 1e-9)
+    }
+
+    @Test
+    fun batteryParsingAndFormatting() {
+        assertEquals(4213, parseBatteryMillivolts("4213mV"))
+        assertEquals(4123, parseBatteryMillivolts("4.123V"))
+        assertEquals(4213, parseBatteryMillivolts("4213"))
+        assertNull(parseBatteryMillivolts("Command not recognised."))
+        assertNull(parseBatteryMillivolts(""))
+        assertEquals(0, batteryPercentEstimate(3300))
+        assertEquals(100, batteryPercentEstimate(4200))
+        assertEquals(50, batteryPercentEstimate(3750))
+        assertEquals("4.123 V (estimativa 91%)", formatBatteryReading(4123))
+        assertEquals("não disponível", formatBatteryReading(null))
+    }
+
+    @Test
     fun formattingOfSpecialValues() {
+        assertEquals("12.000 ns", formatGroupDelay(12e-9))
+        assertEquals("1.500 µs", formatGroupDelay(1.5e-6))
+        assertEquals("não disponível", formatGroupDelay(null))
+        assertEquals("1.50", formatQ(1.5))
+        assertEquals("não disponível", formatQ(null))
         assertEquals("não disponível", formatNumber(Double.NaN))
         assertEquals("infinita", formatNumber(Double.POSITIVE_INFINITY))
         assertEquals("indefinida", formatNumber(Double.NEGATIVE_INFINITY))

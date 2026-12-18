@@ -67,6 +67,12 @@ data class DeviceInfo(
     val identified: Boolean = false,
 )
 
+data class BatteryStatus(
+    val voltageMv: Int?,
+    val raw: String = "",
+    val supported: Boolean = voltageMv != null,
+)
+
 data class DeviceCapabilities(
     val minFrequencyHz: Long? = null,
     val maxFrequencyHz: Long? = null,

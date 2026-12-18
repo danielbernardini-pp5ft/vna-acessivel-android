@@ -1,5 +1,6 @@
 package br.org.vnaacessivel.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -24,6 +25,7 @@ class CalibrationActivity : AppCompatActivity() {
     private lateinit var slotField: EditText
     private lateinit var calNameField: EditText
     private lateinit var slotRegistryText: TextView
+    private lateinit var buttonAssistant: Button
     private val actionButtons = mutableListOf<Button>()
     private val inputFields = mutableListOf<EditText>()
     private var busy = false
@@ -42,8 +44,10 @@ class CalibrationActivity : AppCompatActivity() {
         slotField = findViewById(R.id.slotField)
         calNameField = findViewById(R.id.calNameField)
         slotRegistryText = findViewById(R.id.slotRegistryText)
+        buttonAssistant = findViewById(R.id.buttonAssistant)
 
         val buttons = listOf(
+            R.id.buttonAssistant,
             R.id.buttonApplyRange,
             R.id.buttonReset,
             R.id.buttonOpen,
@@ -71,6 +75,7 @@ class CalibrationActivity : AppCompatActivity() {
             calPointsField.setText("101")
         }
 
+        buttonAssistant.setOnClickListener { openAssistant() }
         findViewById<Button>(R.id.buttonApplyRange).setOnClickListener { onApplyRange() }
         findViewById<Button>(R.id.buttonReset).setOnClickListener {
             confirm(
@@ -82,7 +87,7 @@ class CalibrationActivity : AppCompatActivity() {
         findViewById<Button>(R.id.buttonOpen).setOnClickListener {
             confirm(
                 "Calibração - OPEN",
-                "Conecte o padrão OPEN na porta CH0.\n" +
+                "Conecte o padrão OPEN na Porta 1.\n" +
                     "O conector OPEN é o conector sem pino central.\n" +
                     "Pressione Confirmar para coletar o padrão OPEN.",
             ) { runCommand("OPEN") { app().controller.calOpen() } }
@@ -90,7 +95,7 @@ class CalibrationActivity : AppCompatActivity() {
         findViewById<Button>(R.id.buttonShort).setOnClickListener {
             confirm(
                 "Calibração - SHORT",
-                "Conecte o padrão SHORT na porta CH0.\n" +
+                "Conecte o padrão SHORT na Porta 1.\n" +
                     "O conector SHORT é o conector com pino central curto-circuitado.\n" +
                     "Pressione Confirmar para coletar o padrão SHORT.",
             ) { runCommand("SHORT") { app().controller.calShort() } }
@@ -98,21 +103,21 @@ class CalibrationActivity : AppCompatActivity() {
         findViewById<Button>(R.id.buttonLoad).setOnClickListener {
             confirm(
                 "Calibração - LOAD",
-                "Conecte a carga LOAD de 50 ohms na porta CH0.\n" +
+                "Conecte a carga LOAD de 50 ohms na Porta 1.\n" +
                     "Pressione Confirmar para coletar o padrão LOAD.",
             ) { runCommand("LOAD") { app().controller.calLoad() } }
         }
         findViewById<Button>(R.id.buttonThru).setOnClickListener {
             confirm(
                 "Calibração - THRU",
-                "Conecte um cabo coaxial entre as portas CH0 e CH1.\n" +
+                "Conecte um cabo coaxial entre a Porta 1 e a Porta 2.\n" +
                     "Pressione Confirmar para coletar o padrão THRU.",
             ) { runCommand("THRU") { app().controller.calThru() } }
         }
         findViewById<Button>(R.id.buttonIsoln).setOnClickListener {
             confirm(
                 "Calibração - ISOLN",
-                "Conecte a carga LOAD de 50 ohms na porta CH1.\n" +
+                "Conecte a carga LOAD de 50 ohms na Porta 2 e deixe a Porta 1 aberta.\n" +
                     "Pressione Confirmar para coletar o padrão ISOLN.",
             ) { runCommand("ISOLN") { app().controller.calIsolation() } }
         }
@@ -260,6 +265,25 @@ class CalibrationActivity : AppCompatActivity() {
             .setPositiveButton("Confirmar") { _, _ -> onConfirm() }
             .setNegativeButton("Cancelar") { _, _ -> log("Operação cancelada pelo usuário.") }
             .show()
+    }
+
+    private fun openAssistant() {
+        if (!app().controller.isConnected) {
+            val text = "Conecte o equipamento antes de abrir o assistente de calibração."
+            log("ERRO: $text")
+            showErrorDialog(text)
+            return
+        }
+        if (busy) return
+        startActivity(
+            Intent(this, CalibrationAssistantActivity::class.java).apply {
+                putExtra(CalibrationAssistantActivity.EXTRA_START, calStartField.text.toString())
+                putExtra(CalibrationAssistantActivity.EXTRA_STOP, calStopField.text.toString())
+                putExtra(CalibrationAssistantActivity.EXTRA_POINTS, calPointsField.text.toString())
+                putExtra(CalibrationAssistantActivity.EXTRA_SLOT, slotField.text.toString())
+                putExtra(CalibrationAssistantActivity.EXTRA_NAME, calNameField.text.toString())
+            }
+        )
     }
 
     private fun onApplyRange() {

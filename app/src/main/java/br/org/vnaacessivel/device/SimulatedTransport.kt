@@ -45,15 +45,9 @@ class SimulatedTransport(
     private var sweep = Triple(50_000L, 1_500_000_000L, 101)
     private var lastFrequencies: List<Long> = emptyList()
     val calls: MutableList<String> = mutableListOf()
-    private val calState = mutableMapOf(
-        "open" to false,
-        "short" to false,
-        "load" to false,
-        "thru" to false,
-        "isoln" to false,
-    )
-    private var calDone = false
-    private var calOn = false
+    private val calFlags = mutableSetOf("load", "es", "er", "et", "apply")
+    private var calDone = true
+    private var calOn = true
     private var calSlot: Int? = null
 
     override val capabilitiesHint: DeviceCapabilities = DeviceCapabilities(
@@ -163,6 +157,7 @@ class SimulatedTransport(
                 "pause:               usage: pause\r\n" +
                 "resume:              usage: resume\r\n" +
                 "SN:                  usage: Show serial number\r\n" +
+                "vbat:                usage: Show battery voltage\r\n" +
                 "version:             usage: Show NanoVNA version\r\n" +
                 "info:                usage: NanoVNA info"
         command == "SN" -> "SIM0001"
@@ -190,7 +185,7 @@ class SimulatedTransport(
         }
         command.startsWith("scan ") -> scan(command)
         command == "pause" || command == "resume" -> ""
-        command == "cal" -> "load open short thru cal'ed"
+        command == "cal" -> calStatusText()
         command.startsWith("cal ") -> calCommand(command)
         command.startsWith("save ") -> {
             val parts = command.split(Regex("\\s+"))
@@ -220,6 +215,8 @@ class SimulatedTransport(
                     calSlot = slot
                     calDone = true
                     calOn = true
+                    calFlags.clear()
+                    calFlags.addAll(listOf("load", "es", "er", "et", "apply"))
                     "Calibration recalled from slot $slot."
                 }
             } else {
@@ -227,8 +224,25 @@ class SimulatedTransport(
             }
         }
         command == "edelay" -> "0.000000"
+        command == "vbat" -> "4123mV"
         command.startsWith("capture") -> "capture"
         else -> "Command not recognised."
+    }
+
+    private fun calStatusText(): String {
+        val labels = linkedMapOf(
+            "load" to "load",
+            "open" to "open",
+            "short" to "short",
+            "thru" to "thru",
+            "isoln" to "isoln",
+            "es" to "Es",
+            "er" to "Er",
+            "et" to "Et",
+            "apply" to "cal'ed",
+        )
+        return labels.entries.filter { calFlags.contains(it.key) }
+            .joinToString(" ") { it.value }
     }
 
     private fun calCommand(command: String): String {
@@ -236,55 +250,66 @@ class SimulatedTransport(
         val sub = parts.getOrNull(1) ?: ""
         return when (sub) {
             "reset" -> {
-                calState.keys.forEach { calState[it] = false }
+                calFlags.clear()
                 calDone = false
                 calOn = false
                 calSlot = null
                 "Calibration reset."
             }
             "open" -> {
-                calState["open"] = true
+                calFlags.add("open")
+                calFlags.removeAll(setOf("es", "er", "apply"))
                 calDone = false
                 "Open standard collected."
             }
             "short" -> {
-                calState["short"] = true
+                calFlags.add("short")
+                calFlags.removeAll(setOf("es", "er", "apply"))
                 calDone = false
                 "Short standard collected."
             }
             "load" -> {
-                calState["load"] = true
+                calFlags.add("load")
+                calFlags.remove("apply")
                 calDone = false
                 "Load standard collected."
             }
             "thru" -> {
-                calState["thru"] = true
+                calFlags.add("thru")
+                calFlags.removeAll(setOf("et", "apply"))
                 calDone = false
                 "Thru standard collected."
             }
             "isoln" -> {
-                calState["isoln"] = true
+                calFlags.add("isoln")
+                calFlags.remove("apply")
                 calDone = false
                 "Isolation standard collected."
             }
             "done" -> {
                 calDone = true
                 calOn = true
-                val status = buildString {
-                    if (calState["open"] == true) append("O")
-                    if (calState["short"] == true) append("S")
-                    if (calState["load"] == true) append("D")
-                    if (calState["thru"] == true) append("T")
-                    if (calState["isoln"] == true) append("X")
+                if (calFlags.contains("open") && calFlags.contains("short")) {
+                    calFlags.add("es")
+                    calFlags.add("er")
+                    calFlags.removeAll(setOf("open", "short"))
                 }
+                if (calFlags.contains("thru")) {
+                    calFlags.add("et")
+                    calFlags.remove("thru")
+                }
+                calFlags.add("apply")
+                val status = calFlags.joinToString(" ")
                 "C${calSlot ?: 0} $status cal'ed"
             }
             "on" -> {
                 calOn = true
+                if (calDone) calFlags.add("apply")
                 "Calibration correction enabled."
             }
             "off" -> {
                 calOn = false
+                calFlags.remove("apply")
                 "Calibration correction disabled."
             }
             else -> "Command not recognised."

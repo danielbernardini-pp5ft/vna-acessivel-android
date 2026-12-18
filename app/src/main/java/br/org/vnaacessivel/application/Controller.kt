@@ -7,12 +7,15 @@ import br.org.vnaacessivel.device.NanoVna
 import br.org.vnaacessivel.device.SimulatedTransport
 import br.org.vnaacessivel.device.Transport
 import br.org.vnaacessivel.domain.AppSettings
+import br.org.vnaacessivel.domain.BatteryStatus
 import br.org.vnaacessivel.domain.DeviceCapabilities
 import br.org.vnaacessivel.domain.DeviceInfo
 import br.org.vnaacessivel.domain.Marker
 import br.org.vnaacessivel.domain.Measurement
 import br.org.vnaacessivel.domain.SweepConfig
+import br.org.vnaacessivel.domain.SwrMaximum
 import br.org.vnaacessivel.domain.interpolateAtFrequency
+import br.org.vnaacessivel.domain.maxSwrPoint
 import br.org.vnaacessivel.domain.nearestPoint
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -28,6 +31,8 @@ class AppController(
     var transport: Transport? = null
         private set
     var deviceInfo: DeviceInfo? = null
+        private set
+    var batteryStatus: BatteryStatus? = null
         private set
     var capabilities: DeviceCapabilities? = null
         private set
@@ -85,6 +90,7 @@ class AppController(
         transport = null
         deviceInfo = null
         capabilities = null
+        batteryStatus = null
         if (connectedPort != null) {
             log("Desconectado de $connectedPort.", "info")
         }
@@ -259,6 +265,25 @@ class AppController(
         return driver.readCalStatus()
     }
 
+    /**
+     * Faz uma varredura de conferência com a calibração ativa, sem substituir a
+     * medição atual. Devolve a pior ROE encontrada na faixa.
+     */
+    fun verifyCalibrationWithLoad(config: SweepConfig, cancel: AtomicBoolean? = null): SwrMaximum? {
+        val driver = device ?: throw DeviceException(
+            "Conecte o equipamento para conferir a calibração com a carga LOAD."
+        )
+        val points = driver.scan(config, null, cancel)
+        return maxSwrPoint(points)
+    }
+
+    fun readBatteryStatus(): BatteryStatus? {
+        val driver = device ?: return null
+        val status = driver.readBatteryStatus()
+        batteryStatus = status
+        return status
+    }
+
     fun calReset(): String = requireDevice("Conecte o equipamento para redefinir a calibração.").calReset()
 
     fun calOpen(): String = requireDevice("Conecte o equipamento para coletar o padrão OPEN.").calOpen()
@@ -319,6 +344,7 @@ class AppController(
             "sweep" to 3.0,
             "SN" to 3.0,
             "cal" to 3.0,
+            "vbat" to 3.0,
             "frequencies" to 5.0,
             "data 0" to 8.0,
         )

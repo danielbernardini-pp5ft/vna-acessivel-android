@@ -38,6 +38,14 @@
                 android:text="Estado da calibração: não consultado."
                 android:textSize="16sp" />
 
+            <Button
+                android:id="@+id/buttonAssistant"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:minHeight="64dp"
+                android:text="Abrir assistente de calibração" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

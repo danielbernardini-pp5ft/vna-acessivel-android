@@ -168,8 +168,13 @@ class ControllerTest {
         controller.connectSimulated()
         val report = controller.diagnosticReport()
         assertTrue(report.contains("Comando: info"))
+        assertTrue(report.contains("Comando: vbat"))
+        assertTrue(report.contains("4123mV"))
         assertTrue(report.contains("NanoVNA (simulado)"))
         assertTrue(report.contains("somente leitura"))
+        val battery = controller.readBatteryStatus()
+        assertEquals(4123, battery?.voltageMv)
+        assertTrue(battery?.supported == true)
     }
 
     @Test

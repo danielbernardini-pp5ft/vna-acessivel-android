@@ -58,15 +58,48 @@ fun formatDb(value: Double, decimals: Int = 2): String {
     return String.format(Locale.US, "%.${decimals}f dB", value)
 }
 
+fun formatGroupDelay(seconds: Double?, decimals: Int = 3): String {
+    if (seconds == null || !seconds.isFinite()) return "não disponível"
+    val absolute = abs(seconds)
+    return when {
+        absolute < 1e-6 -> String.format(Locale.US, "%.${decimals}f ns", seconds * 1e9)
+        absolute < 1e-3 -> String.format(Locale.US, "%.${decimals}f µs", seconds * 1e6)
+        else -> String.format(Locale.US, "%.${decimals}f ms", seconds * 1e3)
+    }
+}
+
+fun formatQ(value: Double?, decimals: Int = 2): String {
+    if (value == null || !value.isFinite()) return "não disponível"
+    return String.format(Locale.US, "%.${decimals}f", value)
+}
+
+fun formatBatteryReading(voltageMv: Int?): String {
+    if (voltageMv == null || voltageMv <= 0) return "não disponível"
+    val volts = String.format(Locale.US, "%.3f V", voltageMv / 1000.0)
+    val percent = batteryPercentEstimate(voltageMv)
+    return if (percent != null) "$volts (estimativa $percent%)" else volts
+}
+
 fun formatPoint(point: SweepPoint, z0: Double = 50.0, decimals: Int = 3): String =
     formatMetrics(metricsForPoint(point, z0), decimals)
 
-fun formatPointWithS21(point: SweepPoint, z0: Double = 50.0, decimals: Int = 3): String {
+fun formatPointWithS21(
+    point: SweepPoint,
+    z0: Double = 50.0,
+    decimals: Int = 3,
+    groupDelaySeconds: Double? = null,
+): String {
     val base = formatPoint(point, z0, decimals)
     val s21 = point.s21 ?: return base
-    return "$base, S21 ${formatDb(s21Db(s21), decimals)}, " +
-        "|S21| ${formatNumber(s21.abs(), decimals)}, " +
-        "fase de S21 ${formatAngle(s21PhaseDeg(s21), decimals)}"
+    val text = StringBuilder(
+        "$base, S21 ${formatDb(s21Db(s21), decimals)}, " +
+            "|S21| ${formatNumber(s21.abs(), decimals)}, " +
+            "fase de S21 ${formatAngle(s21PhaseDeg(s21), decimals)}"
+    )
+    if (groupDelaySeconds != null) {
+        text.append(", atraso de grupo ${formatGroupDelay(groupDelaySeconds, decimals)}")
+    }
+    return text.toString()
 }
 
 fun formatMetrics(metrics: PointMetrics, decimals: Int = 3): String {
@@ -101,7 +134,8 @@ fun formatMarker(
     val prefix = "Marcador ${marker.id} ${marker.name}"
     if (point == null) return "$prefix: sem dados"
     val pointText = if (includeS21) {
-        formatPointWithS21(point, measurement.z0, decimals)
+        val groupDelay = groupDelaySecondsAtFrequency(measurement.points, marker.frequencyHz)
+        formatPointWithS21(point, measurement.z0, decimals, groupDelay)
     } else {
         formatPoint(point, measurement.z0, decimals)
     }

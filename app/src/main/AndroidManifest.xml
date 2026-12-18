@@ -42,6 +42,11 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
+            android:name=".ui.CalibrationAssistantActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.CalibrationActivity" />
+
+        <activity
             android:name=".ui.MeasurementsActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />

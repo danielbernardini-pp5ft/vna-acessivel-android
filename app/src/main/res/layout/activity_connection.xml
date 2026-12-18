@@ -50,9 +50,17 @@
                 android:id="@+id/buttonDisconnect"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
+                android:layout_marginBottom="10dp"
                 android:minHeight="56dp"
                 android:text="Desconectar" />
+
+            <Button
+                android:id="@+id/buttonBattery"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:minHeight="56dp"
+                android:text="Ler bateria do NanoVNA" />
 
             <CheckBox
                 android:id="@+id/simulatedCheck"
@@ -86,6 +94,15 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="16dp"
                 android:text="Nenhum equipamento conectado."
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/batteryText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:accessibilityLiveRegion="polite"
+                android:text="Bateria do NanoVNA: não consultada."
                 android:textSize="16sp" />
 
             <TextView

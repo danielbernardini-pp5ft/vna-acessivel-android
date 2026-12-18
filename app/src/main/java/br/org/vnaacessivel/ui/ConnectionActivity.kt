@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import br.org.vnaacessivel.R
 import br.org.vnaacessivel.device.NanoVnaUsb
+import br.org.vnaacessivel.domain.formatBatteryReading
 import br.org.vnaacessivel.device.UsbCdcTransport
 import java.util.Locale
 
@@ -21,13 +22,16 @@ class ConnectionActivity : AppCompatActivity() {
 
     private lateinit var statusText: TextView
     private lateinit var deviceInfo: TextView
+    private lateinit var batteryText: TextView
     private lateinit var logText: TextView
     private lateinit var buttonConnect: Button
     private lateinit var buttonDisconnect: Button
     private lateinit var buttonReconnect: Button
+    private lateinit var buttonBattery: Button
     private lateinit var simulatedCheck: CheckBox
     private lateinit var simulationNote: TextView
     private var busy = false
+    private var batteryLoading = false
     private var pendingDevice: UsbDevice? = null
     private var receiversRegistered = false
 
@@ -69,16 +73,19 @@ class ConnectionActivity : AppCompatActivity() {
 
         statusText = findViewById(R.id.statusText)
         deviceInfo = findViewById(R.id.deviceInfo)
+        batteryText = findViewById(R.id.batteryText)
         logText = findViewById(R.id.logText)
         buttonConnect = findViewById(R.id.buttonConnect)
         buttonDisconnect = findViewById(R.id.buttonDisconnect)
         buttonReconnect = findViewById(R.id.buttonReconnect)
+        buttonBattery = findViewById(R.id.buttonBattery)
         simulatedCheck = findViewById(R.id.simulatedCheck)
         simulationNote = findViewById(R.id.simulationNote)
 
         buttonConnect.setOnClickListener { onConnectClicked() }
         buttonReconnect.setOnClickListener { onReconnectClicked() }
         buttonDisconnect.setOnClickListener { onDisconnectClicked() }
+        buttonBattery.setOnClickListener { loadBattery(force = true) }
         simulatedCheck.setOnCheckedChangeListener { _, checked ->
             simulationNote.visibility = if (checked) android.view.View.VISIBLE else android.view.View.GONE
         }
@@ -224,6 +231,27 @@ class ConnectionActivity : AppCompatActivity() {
         statusText.announce(message)
     }
 
+    private fun loadBattery(force: Boolean) {
+        val controller = vnaApp().controller
+        if (batteryLoading || !controller.isConnected) return
+        if (!force && controller.batteryStatus != null) return
+        batteryLoading = true
+        buttonBattery.isEnabled = false
+        if (controller.batteryStatus == null) {
+            batteryText.text = "Bateria do NanoVNA: consultando..."
+        }
+        runBackground {
+            try {
+                controller.readBatteryStatus()
+            } catch (_: Exception) {
+            }
+            runOnUiThread {
+                batteryLoading = false
+                refreshUi()
+            }
+        }
+    }
+
     private fun refreshUi() {
         val app = vnaApp()
         val controller = app.controller
@@ -234,7 +262,16 @@ class ConnectionActivity : AppCompatActivity() {
         buttonConnect.isEnabled = !connected && !busy
         buttonDisconnect.isEnabled = connected && !busy
         buttonReconnect.isEnabled = !connected && !busy && controller.lastConnectionMode != null
+        buttonBattery.isEnabled = connected && !busy && !batteryLoading
         simulatedCheck.isEnabled = !connected && !busy
+
+        val battery = controller.batteryStatus
+        batteryText.text = when {
+            !connected -> "Bateria do NanoVNA: não consultada."
+            battery == null -> "Bateria do NanoVNA: consultando..."
+            battery.supported -> "Bateria do NanoVNA: ${formatBatteryReading(battery.voltageMv)}"
+            else -> "Bateria do NanoVNA: não disponível neste firmware."
+        }
 
         if (connected && info != null) {
             statusText.text = "Conectado: ${info.model}; firmware ${info.firmware}; " +
@@ -273,6 +310,7 @@ class ConnectionActivity : AppCompatActivity() {
                 lines.add(info.infoText)
             }
             deviceInfo.text = lines.joinToString("\n")
+            if (battery == null) loadBattery(force = false)
         } else if (!busy) {
             statusText.text = "Desconectado."
             deviceInfo.text = "Nenhum equipamento conectado."

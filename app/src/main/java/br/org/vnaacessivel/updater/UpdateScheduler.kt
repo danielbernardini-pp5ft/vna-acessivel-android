@@ -20,6 +20,7 @@ object UpdateScheduler {
             val periodic = JobInfo.Builder(PERIODIC_JOB_ID, component)
                 .setPeriodic(TimeUnit.HOURS.toMillis(PERIOD_HOURS))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setRequiresBatteryNotLow(true)
                 .setPersisted(true)
                 .build()
             scheduler.schedule(periodic)
@@ -28,6 +29,7 @@ object UpdateScheduler {
             val immediate = JobInfo.Builder(IMMEDIATE_JOB_ID, component)
                 .setMinimumLatency(3_000)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setRequiresBatteryNotLow(true)
                 .build()
             scheduler.schedule(immediate)
         }

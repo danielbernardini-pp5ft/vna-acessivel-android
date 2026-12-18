@@ -16,6 +16,7 @@ import br.org.vnaacessivel.application.analyze
 import br.org.vnaacessivel.application.formatAnalysis
 import br.org.vnaacessivel.domain.formatMeasurementSummary
 import br.org.vnaacessivel.domain.formatPointWithS21
+import br.org.vnaacessivel.domain.groupDelaySecondsAtPoint
 
 class MeasurementsActivity : AppCompatActivity() {
 
@@ -82,15 +83,25 @@ class MeasurementsActivity : AppCompatActivity() {
         val decimals = app.controller.settings.decimalPlaces
         summaryText.text = formatMeasurementSummary(measurement, decimals, includeS21 = true)
         pointCountText.text = "Pontos medidos: ${measurement.points.size}"
+        try {
+            analysisText.text = formatAnalysis(analyze(measurement), decimals, includeAdvanced = true)
+        } catch (_: Exception) {
+            analysisText.text = ""
+        }
         val density = resources.displayMetrics.density
         val padding = (8 * density).toInt()
         val minHeight = (48 * density).toInt()
         measurement.points.forEachIndexed { index, point ->
+            val groupDelay = if (point.s21 != null) {
+                groupDelaySecondsAtPoint(measurement.points, index)
+            } else {
+                null
+            }
             val rowText = "Ponto ${index + 1} de ${measurement.points.size}. " +
                 "Frequência: ${java.util.Locale.US.let { _ ->
                     String.format(java.util.Locale.US, "%.6f", point.frequencyHz / 1e6)
                 }} MHz. " +
-                formatPointWithS21(point, measurement.z0, decimals)
+                formatPointWithS21(point, measurement.z0, decimals, groupDelay)
             val row = TextView(this)
             row.text = rowText
             row.textSize = 16f
@@ -112,8 +123,13 @@ class MeasurementsActivity : AppCompatActivity() {
         selectedIndex = index
         val point = measurement.points[index]
         val decimals = vnaApp().controller.settings.decimalPlaces
+        val groupDelay = if (point.s21 != null) {
+            groupDelaySecondsAtPoint(measurement.points, index)
+        } else {
+            null
+        }
         val text = "Ponto ${index + 1} de ${measurement.points.size}: " +
-            formatPointWithS21(point, measurement.z0, decimals)
+            formatPointWithS21(point, measurement.z0, decimals, groupDelay)
         detailText.text = text
         if (announceText) detailText.announce(text)
     }
@@ -143,7 +159,11 @@ class MeasurementsActivity : AppCompatActivity() {
                 throw IllegalArgumentException("O limite de ROE deve ser maior que 1:1.")
             }
             val result: AnalysisResult = analyze(controller.measurement!!, targetHz, limit)
-            analysisText.text = formatAnalysis(result, controller.settings.decimalPlaces)
+            analysisText.text = formatAnalysis(
+                result,
+                controller.settings.decimalPlaces,
+                includeAdvanced = true,
+            )
         } catch (exc: Exception) {
             val message = exc.message ?: "Erro na análise."
             analysisText.text = message

@@ -38,6 +38,9 @@ class DriverTest {
         assertTrue(caps.supportsCalStatus)
         assertFalse(caps.validated)
         assertTrue(caps.notes.isNotEmpty())
+        val battery = driver.readBatteryStatus()
+        assertEquals(4123, battery.voltageMv)
+        assertTrue(battery.supported)
         driver.disconnect()
     }
 

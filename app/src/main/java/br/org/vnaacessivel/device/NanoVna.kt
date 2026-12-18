@@ -1,10 +1,12 @@
 package br.org.vnaacessivel.device
 
+import br.org.vnaacessivel.domain.BatteryStatus
 import br.org.vnaacessivel.domain.Complex
 import br.org.vnaacessivel.domain.DeviceCapabilities
 import br.org.vnaacessivel.domain.DeviceInfo
 import br.org.vnaacessivel.domain.SweepConfig
 import br.org.vnaacessivel.domain.SweepPoint
+import br.org.vnaacessivel.domain.parseBatteryMillivolts
 import br.org.vnaacessivel.domain.sortPoints
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
@@ -161,6 +163,18 @@ class NanoVna(
 
     @Synchronized
     fun readCalStatus(): String = command("cal")
+
+    /** Lê a tensão da bateria pelo comando vbat do firmware, quando disponível. */
+    @Synchronized
+    fun readBatteryStatus(): BatteryStatus {
+        return try {
+            val raw = command("vbat", max(defaultTimeout, 3.0))
+            val voltageMv = parseBatteryMillivolts(raw)
+            BatteryStatus(voltageMv, raw, voltageMv != null)
+        } catch (exc: DeviceException) {
+            BatteryStatus(null, exc.message ?: "", false)
+        }
+    }
 
     @Synchronized
     fun calReset(): String = command("cal reset")
