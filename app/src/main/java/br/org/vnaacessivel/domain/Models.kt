@@ -84,6 +84,7 @@ data class DeviceCapabilities(
     val minPoints: Int = 2,
     val maxPoints: Int? = null,
     val supportsScan: Boolean = false,
+    val supportsSweepPoints: Boolean = true,
     val supportsS21: Boolean = false,
     val supportsCalStatus: Boolean = false,
     val supportsSdCard: Boolean = false,

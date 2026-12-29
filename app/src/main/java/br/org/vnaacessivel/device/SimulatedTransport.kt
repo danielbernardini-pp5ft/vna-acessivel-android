@@ -224,6 +224,15 @@ class SimulatedTransport(
                 String.format(Locale.US, "%.6f %.6f", s11.re, s11.im)
             }
         }
+        command == "data 1" -> {
+            val frequencies = lastFrequencies.ifEmpty {
+                frequencies(sweep.first, sweep.second, sweep.third)
+            }
+            frequencies.joinToString("\r\n") { frequency ->
+                val s21 = syntheticS21(frequency)
+                String.format(Locale.US, "%.6f %.6f", s21.re, s21.im)
+            }
+        }
         command.startsWith("scan ") -> scan(command)
         command == "pause" || command == "resume" -> ""
         command == "cal" -> calStatusText()

@@ -43,4 +43,14 @@ No simulador, o cartão vem com arquivos fictícios (`cal_fm.cal` e `medicao_fm.
 
 ## Uso com outros NanoVNA
 
-O aplicativo aceita dispositivos USB CDC ACM e prioriza nomes que contenham "NanoVNA". Modelos que usam protocolo binário próprio, como o NanoVNA V2, exigem driver específico.
+O aplicativo aceita dispositivos USB CDC ACM e prioriza nomes que contenham "NanoVNA". Compatibilidade dos modelos com console de texto:
+
+| Modelo | Suporte | Observações |
+| --- | --- | --- |
+| NanoVNA-H e NanoVNA-H4 | Sim, validado em hardware real no H4 | Usa `scan` quando disponível; `sweep`, `frequencies`, `data 0/1` como alternativa. |
+| NanoVNA-F original | Sim, protocolo implementado e testado em simulador | Console sem `info`, `version`, `help` útil, `scan`, `vbat` e cartão SD. Usa **101 pontos fixos**, `sweep início fim` (sem quantidade de pontos) e S21 por `data 1`. O nome vem da descrição USB (`NanoVNA-F Virtual COMPort`). Calibração por `cal`, `save` e `recall`. |
+| NanoVNA-F V2 e F V3 | Sim, protocolo de texto; não validado em hardware real | Usa `info`/`help`; se `scan` não retornar dados, o app usa `sweep` + `frequencies` + `data 0/1`. |
+| NanoVNA-H antigo / clones de console textual | Parcial, não validado | Se o console não informar pontos, o app tenta `sweep` com 3 argumentos e depois com 2 argumentos. |
+| NanoVNA V2, V2 Plus/Plus4, S-A-A-2, LiteVNA, VNA6000 | Não suportado | Usam protocolo binário próprio e exigem driver específico. |
+
+No NanoVNA-F original, a faixa típica é 50 kHz a 1,5 GHz, mas o firmware não informa os limites; o app não bloqueia frequências e mostra uma observação na tela de conexão. Use 101 pontos nas varreduras e no assistente de calibração. O teste físico com NanoVNA-F ainda depende de conectar o equipamento ao celular por USB OTG; o suporte atual foi verificado com transporte simulado do protocolo.

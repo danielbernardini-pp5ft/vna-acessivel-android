@@ -6,6 +6,8 @@ import br.org.vnaacessivel.device.NanoVna
 import br.org.vnaacessivel.device.OperationCancelledException
 import br.org.vnaacessivel.device.SimulatedTransport
 import br.org.vnaacessivel.device.Transport
+import br.org.vnaacessivel.device.syntheticS11
+import br.org.vnaacessivel.device.syntheticS21
 import br.org.vnaacessivel.device.TransportException
 import br.org.vnaacessivel.device.TransportTimeout
 import br.org.vnaacessivel.domain.SweepConfig
@@ -74,6 +76,49 @@ class DriverTest {
         assertTrue(transport.calls.contains("sweep 3000000 30000000 11"))
         assertTrue(transport.calls.contains("frequencies"))
         assertTrue(transport.calls.contains("data 0"))
+        assertTrue(transport.calls.contains("data 1"))
+        assertTrue(points.all { it.s21 != null })
+    }
+
+    @Test
+    fun connectsAndScansOriginalNanoVnaF() {
+        val transport = NanoVnaFTransport()
+        val driver = NanoVna(transport)
+        val info = driver.connect()
+        assertEquals("NanoVNA-F", info.model)
+        assertEquals("desconhecido", info.firmware)
+        assertEquals("", info.serial)
+        assertTrue(info.identified)
+        val caps = driver.capabilities
+        assertFalse(caps.supportsScan)
+        assertFalse(caps.supportsSweepPoints)
+        assertTrue(caps.supportsS21)
+        assertTrue(caps.supportsCalStatus)
+        assertFalse(caps.supportsSdCard)
+        assertEquals(101, caps.minPoints)
+        assertEquals(101, caps.maxPoints)
+        assertTrue(caps.notes.any { it.contains("101 pontos fixos") })
+
+        val points = driver.scan(SweepConfig(87_500_000, 108_000_000, 101))
+        assertEquals(101, points.size)
+        assertEquals(87_500_000L, points.first().frequencyHz)
+        assertEquals(108_000_000L, points.last().frequencyHz)
+        assertTrue(points.all { it.s21 != null })
+        assertTrue(transport.calls.contains("sweep 87500000 108000000"))
+        assertFalse(transport.calls.contains("sweep 87500000 108000000 101"))
+        assertTrue(transport.calls.contains("frequencies"))
+        assertTrue(transport.calls.contains("data 0"))
+        assertTrue(transport.calls.contains("data 1"))
+
+        driver.applySweepConfig(SweepConfig(3_000_000, 30_000_000, 101))
+        assertTrue(transport.calls.contains("sweep 3000000 30000000"))
+        assertFalse(transport.calls.contains("sweep 3000000 30000000 101"))
+        val error = assertThrows(DeviceException::class.java) {
+            driver.scan(SweepConfig(87_500_000, 108_000_000, 201))
+        }
+        assertTrue(error.message!!.contains("101"))
+        assertTrue(error.message!!.contains("fixa"))
+        driver.disconnect()
     }
 
     @Test
@@ -261,6 +306,12 @@ class DriverTest {
         assertEquals("NanoVNA-H 4", NanoVna.parseModel("Model: NanoVNA-H 4"))
         assertEquals("H4", NanoVna.parseModel("Board: H4"))
         assertNull(NanoVna.parseModel("sem modelo"))
+        assertEquals("NanoVNA-F", NanoVna.cleanModelName("NanoVNA-F Virtual COMPort"))
+        assertEquals("NanoVNA-H", NanoVna.cleanModelName("NanoVNA-H"))
+        assertNull(NanoVna.cleanModelName("USB Serial"))
+        assertNull(NanoVna.cleanModelName("Virtual COMPort"))
+        assertEquals(Triple(50_000L, 1_500_000_000L, 101),
+            NanoVna.parseSweepTriplet("50000 1500000000 101"))
 
         assertEquals(50_000L to 1_500_000_000L,
             NanoVna.parseFrequencyRange("Frequency: 50k ~ 1.5GHz"))
@@ -373,6 +424,75 @@ class DriverTest {
         assertThrows(DeviceException::class.java) {
             driver.scan(SweepConfig(1_000_000, 2_000_000, 2))
         }
+    }
+
+    private class NanoVnaFTransport : Transport, DeviceIdentityHint {
+        var open = false
+        private var pending = ByteArray(0)
+        private var sweepStart = 50_000L
+        private var sweepStop = 1_500_000_000L
+        val calls = mutableListOf<String>()
+
+        override val fallbackModel: String = "NanoVNA-F Virtual COMPort"
+        override val isOpen: Boolean
+            get() = open
+
+        override fun open() {
+            open = true
+            pending = ByteArray(0)
+        }
+
+        override fun close() {
+            open = false
+        }
+
+        override fun resetInputBuffer() {
+            pending = ByteArray(0)
+        }
+
+        override fun write(data: ByteArray) {
+            if (!open) throw TransportException("Equipamento desconectado.")
+            val command = String(data, Charsets.US_ASCII).trim()
+            calls.add(command)
+            val response = when {
+                command == "sweep" -> "$sweepStart $sweepStop 101"
+                command.startsWith("sweep ") -> {
+                    val parts = command.split(Regex("\\s+"))
+                    if (parts.size == 3) {
+                        sweepStart = parts[1].toLong()
+                        sweepStop = parts[2].toLong()
+                        ""
+                    } else {
+                        "usage: sweep {start} {stop}"
+                    }
+                }
+                command == "frequencies" -> frequencies().joinToString("\r\n")
+                command == "data 0" -> frequencies().joinToString("\r\n") { frequency ->
+                    val s11 = syntheticS11(frequency)
+                    String.format(java.util.Locale.US, "%.6f %.6f", s11.re, s11.im)
+                }
+                command == "data 1" -> frequencies().joinToString("\r\n") { frequency ->
+                    val s21 = syntheticS21(frequency)
+                    String.format(java.util.Locale.US, "%.6f %.6f", s21.re, s21.im)
+                }
+                command == "cal" -> "load open short thru isoln Es Er Et cal'ed"
+                command.startsWith("cal ") -> ""
+                else -> ""
+            }
+            // O NanoVNA-F original ecoa o comando digitado antes de responder.
+            pending = (command + "\r\n" + response + "\r\nch> ").toByteArray(Charsets.US_ASCII)
+        }
+
+        override fun readUntil(marker: ByteArray, timeoutSeconds: Double): ByteArray {
+            if (!open) throw TransportException("Equipamento desconectado.")
+            if (pending.isEmpty()) throw TransportTimeout("Tempo esgotado.")
+            val result = pending
+            pending = ByteArray(0)
+            return result
+        }
+
+        private fun frequencies(): List<Long> =
+            (0 until 101).map { sweepStart + ((sweepStop - sweepStart) * it) / 100 }
     }
 
     private class ScriptedTransport(

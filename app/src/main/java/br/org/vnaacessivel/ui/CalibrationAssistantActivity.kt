@@ -109,6 +109,9 @@ class CalibrationAssistantActivity : AppCompatActivity() {
             saved?.getString(KEY_POINTS)
                 ?: intent.getStringExtra(EXTRA_POINTS)
                 ?: measurementConfig?.points?.toString()
+                ?: vnaApp().controller.capabilities
+                    ?.takeIf { it.maxPoints != null && it.maxPoints == it.minPoints }
+                    ?.maxPoints?.toString()
                 ?: "401"
         )
         slotField.setText(

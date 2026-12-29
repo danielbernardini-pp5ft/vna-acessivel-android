@@ -293,10 +293,16 @@ class ConnectionActivity : AppCompatActivity() {
                     lines.add("Faixa de frequência: não identificada.")
                 }
                 lines.add(
-                    "Pontos por varredura: mínimo ${caps.minPoints}, máximo " +
-                        (caps.maxPoints?.toString() ?: "não confirmado")
+                    if (caps.maxPoints != null && caps.maxPoints == caps.minPoints) {
+                        "Pontos por varredura: quantidade fixa de ${caps.minPoints}"
+                    } else {
+                        "Pontos por varredura: mínimo ${caps.minPoints}, máximo " +
+                            (caps.maxPoints?.toString() ?: "não confirmado")
+                    }
                 )
                 lines.add("Varredura pelo comando scan: " + if (caps.supportsScan) "suportada" else "não detectada")
+                lines.add("Pontos configuráveis no comando sweep: " + if (caps.supportsSweepPoints) "sim" else "não (pontos fixos)")
+                lines.add("Medição S21 disponível: " + if (caps.supportsS21) "sim" else "não detectada")
                 lines.add("Estado de calibração consultável: " + if (caps.supportsCalStatus) "sim" else "não detectado")
                 lines.add("Cartão SD (comandos do firmware): " + if (caps.supportsSdCard) "disponível" else "não detectado")
                 lines.add("Validação com hardware real: " + if (caps.validated) "registrada" else "pendente")
