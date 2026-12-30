@@ -157,26 +157,41 @@ class NanoVna(
         )
         val errors = mutableListOf<String>()
         var points: List<SweepPoint>? = null
-        if (currentCapabilities.supportsScan) {
+        // Apenas no NanoVNA-F 1.0.2 com sweep por pontos: a varredura contínua
+        // ativa faz scan/sweep expirarem. Pausa durante a medição e retoma no fim.
+        val pauseForScan = shouldPauseSweepForScan()
+        if (pauseForScan) {
             try {
-                points = scanAscii(config, cancel)
-            } catch (exc: OperationCancelledException) {
-                throw exc
-            } catch (exc: DeviceException) {
-                errors.add(exc.message ?: "")
+                command("pause")
+                sweepPausedForCal = true
+            } catch (_: Exception) {
             }
         }
-        if (points == null) {
-            try {
-                points = sweepAndData(config, cancel)
-            } catch (exc: OperationCancelledException) {
-                throw exc
-            } catch (exc: DeviceException) {
-                errors.add(exc.message ?: "")
+        try {
+            if (currentCapabilities.supportsScan) {
+                try {
+                    points = scanAscii(config, cancel)
+                } catch (exc: OperationCancelledException) {
+                    throw exc
+                } catch (exc: DeviceException) {
+                    errors.add(exc.message ?: "")
+                }
             }
+            if (points == null) {
+                try {
+                    points = sweepAndData(config, cancel)
+                } catch (exc: OperationCancelledException) {
+                    throw exc
+                } catch (exc: DeviceException) {
+                    errors.add(exc.message ?: "")
+                }
+            }
+        } finally {
+            if (pauseForScan) resumeSweepAfterCal()
         }
         if (points == null) {
-            val detail = if (errors.isNotEmpty()) errors.joinToString("; ") else "resposta inválida"
+            val parts = errors.map { it.trim().trimEnd('.') }.filter { it.isNotEmpty() }
+            val detail = if (parts.isNotEmpty()) parts.joinToString("; ") + "." else "resposta inválida."
             throw DeviceException("Não foi possível concluir a varredura: $detail")
         }
         checkCancel(cancel)
@@ -203,6 +218,9 @@ class NanoVna(
             Regex("\\bresume\\b").containsMatchIn(helpLower) &&
             Regex("\\bsweep\\b").containsMatchIn(helpLower)
     }
+
+    private fun shouldPauseSweepForScan(): Boolean =
+        currentCapabilities.supportsSweepPoints && shouldManageSweepForCal()
 
     private fun resumeSweepAfterCal() {
         if (!sweepPausedForCal) return
@@ -473,7 +491,8 @@ class NanoVna(
 
     @Synchronized
     private fun scanAscii(config: SweepConfig, cancel: AtomicBoolean?): List<SweepPoint> {
-        val timeout = max(3.0, 0.01 * config.points + 2.0)
+        var timeout = max(3.0, 0.01 * config.points + 2.0)
+        if (shouldPauseSweepForScan()) timeout = max(timeout, CAL_TIMEOUT)
         val response = command("scan ${config.startHz} ${config.stopHz} ${config.points} 7", timeout)
         checkCancel(cancel)
         val lines = response.split("\n").filter { it.isNotBlank() }
@@ -509,6 +528,9 @@ class NanoVna(
     private fun sweepAndData(config: SweepConfig, cancel: AtomicBoolean?): List<SweepPoint> {
         if (!currentCapabilities.supportsSweepPoints) {
             return fixedSweepAndData(config, cancel)
+        }
+        if (shouldPauseSweepForScan()) {
+            return pointsSweepAndData(config, cancel)
         }
         val timeout = max(3.0, config.points * 0.02)
         val sweepResponse = command("sweep ${config.startHz} ${config.stopHz} ${config.points}")
@@ -562,6 +584,41 @@ class NanoVna(
                 command("resume")
             } catch (_: Exception) {
             }
+        }
+    }
+
+    /** Varredura com pontos no NanoVNA-F 1.0.2, pausando a varredura contínua. */
+    private fun pointsSweepAndData(
+        config: SweepConfig,
+        cancel: AtomicBoolean?,
+    ): List<SweepPoint> {
+        try {
+            command("pause")
+            sweepPausedForCal = true
+            val toggle = temporaryStart(config.startHz, config.stopHz)
+            if (toggle != null) {
+                command(
+                    "sweep $toggle ${config.stopHz} ${config.points}",
+                    max(defaultTimeout, CAL_TIMEOUT),
+                )
+            }
+            command(
+                "sweep ${config.startHz} ${config.stopHz} ${config.points}",
+                max(defaultTimeout, CAL_TIMEOUT),
+            )
+            command("resume")
+            sweepPausedForCal = false
+            waitFixedSweep(cancel)
+            command("pause")
+            sweepPausedForCal = true
+            val timeout = max(5.0, config.points * 0.02)
+            val frequencies = readFrequencies(timeout)
+            checkCancel(cancel)
+            val gammas = readGammaData(max(5.0, frequencies.size * 0.02))
+            checkCancel(cancel)
+            return finishPoints(config, frequencies, gammas, cancel)
+        } finally {
+            resumeSweepAfterCal()
         }
     }
 

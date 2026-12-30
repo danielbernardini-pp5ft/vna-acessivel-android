@@ -529,13 +529,87 @@ class DriverTest {
         driver.disconnect()
     }
 
-    private class NanoVnaFV102Transport : Transport {
+    @Test
+    fun verifyScanOnNanoVnaFFirmware102PausesContinuousSweep() {
+        val transport = NanoVnaFV102Transport(
+            sweepStart = 136_000_000L,
+            sweepStop = 174_000_000L,
+            sweepPoints = 101,
+            busySweep = true,
+        )
+        val driver = NanoVna(transport, fixedSweepWaitMs = 10L)
+        driver.connect()
+        val config = SweepConfig(136_000_000, 174_000_000, 101)
+        driver.calReset()
+        driver.calOpen()
+        driver.calShort()
+        driver.calLoad()
+        driver.calDone()
+        driver.calOn()
+        assertTrue(driver.readCalStatus().contains("cal'ed"))
+        transport.calls.clear()
+        val points = driver.scan(config)
+        assertEquals(101, points.size)
+        assertEquals("pause", transport.calls.first())
+        assertEquals("resume", transport.calls.last())
+        assertFalse(transport.paused)
+        assertTrue(transport.calls.any { it.startsWith("scan ") })
+        driver.disconnect()
+    }
+
+    @Test
+    fun verifyFallbackOnNanoVnaFFirmware102UsesFreshPointsSweep() {
+        val transport = NanoVnaFV102Transport(
+            sweepStart = 136_000_000L,
+            sweepStop = 174_000_000L,
+            sweepPoints = 101,
+            busySweep = true,
+            scanError = true,
+        )
+        val driver = NanoVna(transport, fixedSweepWaitMs = 10L)
+        driver.connect()
+        driver.readCalStatus()
+        val points = driver.scan(SweepConfig(136_000_000, 174_000_000, 101))
+        assertEquals(101, points.size)
+        assertTrue(transport.calls.any { it.startsWith("sweep 136000001 174000000 101") })
+        assertTrue(transport.calls.any { it.startsWith("sweep 136000000 174000000 101") })
+        assertEquals("resume", transport.calls.last())
+        driver.disconnect()
+    }
+
+    @Test
+    fun scanTimeoutMessageHasNoDoublePunctuation() {
+        val transport = NanoVnaFV102Transport(
+            sweepStart = 136_000_000L,
+            sweepStop = 174_000_000L,
+            sweepPoints = 101,
+            rejectScanSweep = true,
+        )
+        val driver = NanoVna(transport, fixedSweepWaitMs = 10L)
+        driver.connect()
+        driver.readCalStatus()
+        val error = assertThrows(DeviceException::class.java) {
+            driver.scan(SweepConfig(136_000_000, 174_000_000, 101))
+        }
+        val message = error.message ?: ""
+        assertFalse(message.contains(".;"))
+        assertTrue(message.endsWith("."))
+        driver.disconnect()
+    }
+
+    private class NanoVnaFV102Transport(
+        private var sweepStart: Long = 143000L,
+        private var sweepStop: Long = 149000L,
+        private var sweepPoints: Int = 301,
+        private val busySweep: Boolean = false,
+        private val scanError: Boolean = false,
+        private val rejectScanSweep: Boolean = false,
+    ) : Transport {
         private var open = false
         private var pending = ByteArray(0)
-        private var sweepStart = 143000L
-        private var sweepStop = 149000L
-        private var sweepPoints = 301
+        private var lastFrequencies: List<Long> = emptyList()
         private val calFlags = linkedSetOf<String>()
+        var paused = false
         val calls = mutableListOf<String>()
 
         override val isOpen: Boolean
@@ -554,10 +628,30 @@ class DriverTest {
             pending = ByteArray(0)
         }
 
+        private fun frequencies(start: Long, stop: Long, points: Int): List<Long> {
+            if (points <= 1) return listOf(start)
+            return (0 until points).map { index ->
+                start + ((stop - start) * index / (points - 1))
+            }
+        }
+
         override fun write(data: ByteArray) {
             if (!open) throw TransportException("Equipamento desconectado.")
             val command = String(data, Charsets.US_ASCII).trim()
             calls.add(command)
+            val isScanOrSweep = command.startsWith("scan ") || command.startsWith("sweep ")
+            if (rejectScanSweep && isScanOrSweep) {
+                pending = ByteArray(0)
+                return
+            }
+            if (busySweep && !paused && isScanOrSweep) {
+                pending = ByteArray(0)
+                return
+            }
+            if (scanError && command.startsWith("scan ")) {
+                pending = "usage: scan\r\nch> ".toByteArray(Charsets.US_ASCII)
+                return
+            }
             val response = when {
                 command == "info" -> "NanoVNA Shell"
                 command == "version" ->
@@ -578,7 +672,46 @@ class DriverTest {
                     }
                     ""
                 }
-                command == "pause" || command == "resume" -> ""
+                command.startsWith("scan ") -> {
+                    val parts = command.split(Regex("\\s+"))
+                    val start = parts[1].toLong()
+                    val stop = parts[2].toLong()
+                    val points = if (parts.size >= 4) parts[3].toInt() else 101
+                    frequencies(start, stop, points).joinToString("\r\n") { frequency ->
+                        val s11 = syntheticS11(frequency)
+                        val s21 = syntheticS21(frequency)
+                        String.format(
+                            java.util.Locale.US,
+                            "%d %.6f %.6f %.6f %.6f",
+                            frequency, s11.re, s11.im, s21.re, s21.im,
+                        )
+                    }
+                }
+                command == "frequencies" -> {
+                    lastFrequencies = frequencies(sweepStart, sweepStop, sweepPoints)
+                    lastFrequencies.joinToString("\r\n")
+                }
+                command == "data 0" || command == "data 1" -> {
+                    val values = lastFrequencies.ifEmpty {
+                        frequencies(sweepStart, sweepStop, sweepPoints)
+                    }
+                    values.joinToString("\r\n") { frequency ->
+                        val value = if (command == "data 0") {
+                            syntheticS11(frequency)
+                        } else {
+                            syntheticS21(frequency)
+                        }
+                        String.format(java.util.Locale.US, "%.6f %.6f", value.re, value.im)
+                    }
+                }
+                command == "pause" -> {
+                    paused = true
+                    ""
+                }
+                command == "resume" -> {
+                    paused = false
+                    ""
+                }
                 command == "cal" -> {
                     val order = listOf(
                         "load" to "load", "open" to "open", "short" to "short",
