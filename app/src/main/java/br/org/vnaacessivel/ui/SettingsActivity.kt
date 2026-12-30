@@ -54,14 +54,14 @@ class SettingsActivity : AppCompatActivity() {
         if (decimals == null || decimals !in 0..9) {
             val message = "Casas decimais inválidas. Use um número entre 0 e 9."
             statusText.text = message
-            showErrorDialog(message)
+            showErrorDialog(message, report = false)
             return
         }
         val z0 = z0Field.text.toString().trim().replace(",", ".").toDoubleOrNull()
         if (z0 == null || !z0.isFinite() || z0 <= 0) {
             val message = "Z0 inválido. Use um número positivo, por exemplo 50."
             statusText.text = message
-            showErrorDialog(message)
+            showErrorDialog(message, report = false)
             return
         }
         val settings = vnaApp().controller.settings

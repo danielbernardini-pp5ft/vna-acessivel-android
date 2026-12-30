@@ -83,16 +83,21 @@ class UpdateActivity : AppCompatActivity() {
         buttonInstallUpdate.isEnabled = false
         setStatus("Verificando atualizações...")
         executor.execute {
+            var failure: String? = null
             val state = try {
                 UpdateManager.checkAndDownloadBlocking(applicationContext)
             } catch (exc: Exception) {
+                failure = exc.message ?: exc.javaClass.simpleName
                 null
             }
             runOnUiThread {
                 busy = false
                 refresh()
                 if (state == null) {
-                    setStatus("Não foi possível verificar atualizações.")
+                    val message = "Não foi possível verificar atualizações" +
+                        if (failure != null) ": $failure." else "."
+                    vnaApp().controller.reportError("update_error", "ui.update", message)
+                    setStatus(message)
                 } else {
                     statusText.text = state.message
                     statusText.announce(state.message)

@@ -98,6 +98,7 @@ class DiagnosticsManager(private val context: Context) {
     private val eventsDir = File(appContext.filesDir, "diagnostics/events").apply { mkdirs() }
     private val events = ArrayDeque<JSONObject>()
     private val protocolExchanges = ArrayDeque<JSONObject>()
+    private val recentAutoErrors = ArrayDeque<Pair<Long, String>>()
     private val uploader = DiagnosticsUploader()
 
     @Volatile
@@ -206,6 +207,24 @@ class DiagnosticsManager(private val context: Context) {
         simulatedFlag: Boolean = simulated,
         autoUpload: Boolean = SettingsStore.load(appContext).sendDiagnostics,
     ): JSONObject {
+        val normalized = description.trim().lowercase().replace(Regex("\\s+"), " ")
+        if (normalized.isNotEmpty()) {
+            synchronized(recentAutoErrors) {
+                val now = System.currentTimeMillis()
+                while (recentAutoErrors.isNotEmpty() && now - recentAutoErrors.first().first > 30_000L) {
+                    recentAutoErrors.removeFirst()
+                }
+                val duplicate = recentAutoErrors.any { (_, previous) ->
+                    normalized.length >= 8 && previous.length >= 8 &&
+                        (normalized.contains(previous) || previous.contains(normalized))
+                }
+                if (duplicate) {
+                    if (autoUpload) requestUpload()
+                    return JSONObject()
+                }
+                recentAutoErrors.addLast(now to normalized)
+            }
+        }
         val report = createReport(category, module, description, stackTrace, simulatedFlag)
         if (autoUpload) requestUpload()
         return report

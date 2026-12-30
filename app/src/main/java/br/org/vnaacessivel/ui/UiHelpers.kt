@@ -18,7 +18,24 @@ fun AppCompatActivity.setupToolbar(title: String) {
 
 fun Context.vnaApp(): VnaApplication = applicationContext as VnaApplication
 
-fun AppCompatActivity.showErrorDialog(message: String) {
+fun AppCompatActivity.showErrorDialog(message: String, report: Boolean = true) {
+    if (report) {
+        // Todo erro mostrado ao usuário é enviado automaticamente ao GitHub,
+        // sem precisar abrir a tela de diagnóstico.
+        try {
+            val text = message.lowercase()
+            val category = when {
+                "usb" in text || "nanovna encontrado" in text -> "usb_connect"
+                "atualiza" in text -> "update_error"
+                "calibra" in text || " open" in text || " short" in text || " load" in text || " thru" in text || "isoln" in text -> "calibration_error"
+                "varredura" in text -> "scan_error"
+                "cartão sd" in text || "arquivo" in text -> "export_error"
+                else -> "app_error"
+            }
+            vnaApp().controller.reportError(category, javaClass.simpleName, message)
+        } catch (_: Exception) {
+        }
+    }
     AlertDialog.Builder(this)
         .setTitle("Erro")
         .setMessage(message)

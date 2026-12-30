@@ -47,7 +47,9 @@ class ConnectionActivity : AppCompatActivity() {
                         connectUsbDevice(target)
                     } else {
                         busy = false
-                        setStatus("Permissão de acesso ao USB negada.")
+                        val message = "Permissão de acesso ao USB negada."
+                        setStatus(message)
+                        vnaApp().controller.reportError("usb_permission", "device.usb", message)
                         refreshUi()
                     }
                 }

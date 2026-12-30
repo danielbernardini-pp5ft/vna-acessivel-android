@@ -37,12 +37,12 @@ O manifesto pode ser trocado no build com `-PvnaUpdateUrl=...`. O APK publicado 
 
 ## Relatórios automáticos de erro (diagnóstico)
 
-O aplicativo envia relatórios de erro automaticamente para o GitHub, igual ao AntennaLab/Nanolab. A opção **Enviar relatórios de erro automaticamente** já vem **ligada** por padrão e pode ser desligada em **Configurações**.
+O aplicativo envia relatórios de erro automaticamente para o GitHub, igual ao AntennaLab/Nanolab. Quando ocorre um erro, o relatório é enviado na hora, sem precisar abrir nenhuma tela. A opção **Enviar relatórios de erro automaticamente** já vem **ligada** por padrão e pode ser desligada em **Configurações**.
 
 - Cada relatório inclui versão, aparelho, sistema, conexão USB, últimas trocas de protocolo com o NanoVNA, eventos recentes e pilha de erro. Tokens, senhas, e-mails e caminhos pessoais são removidos antes do envio.
 - Os relatórios são guardados em `filesDir/diagnostics` no celular. Se não houver conexão, ficam pendentes e são reenviados depois (JobService imediato e periódico a cada 6 horas).
 - O Worker `vna-acessivel-diagnostics` recebe os relatórios e cria uma issue com o rótulo `diagnostics` em `danielbernardini-pp5ft/vna-acessivel-android`.
-- Para ver, gerar um relatório manual com prévia, enviar pendentes ou apagar relatórios locais, abra **Ferramentas > Diagnóstico e relatórios de erro**.
+- A tela **Ferramentas > Diagnóstico e relatórios de erro** é opcional: serve só para ver os relatórios, gerar um relatório manual com prévia, enviar pendentes ou apagar relatórios locais. Você não precisa abrir essa tela para enviar erros.
 - Para baixar e analisar as issues: `cd tools/diagnostics && npm install && npm run fetch` (ou `node fetch-reports.mjs`).
 - O endereço do serviço pode ser trocado no build com `-PvnaDiagnosticsUrl=...` ou `VNA_DIAGNOSTICS_URL`.
 
