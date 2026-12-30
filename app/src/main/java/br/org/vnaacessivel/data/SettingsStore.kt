@@ -17,7 +17,13 @@ object SettingsStore {
         if (!z0.isFinite() || z0 <= 0) z0 = 50.0
         val announce = prefs.getString("announce_level", "normal") ?: "normal"
         val level = if (announce in listOf("normal", "curto", "nenhum")) announce else "normal"
-        return AppSettings(decimalPlaces = decimalPlaces, z0 = z0, announceLevel = level)
+        val sendDiagnostics = prefs.getBoolean("send_diagnostics", true)
+        return AppSettings(
+            decimalPlaces = decimalPlaces,
+            z0 = z0,
+            announceLevel = level,
+            sendDiagnostics = sendDiagnostics,
+        )
     }
 
     fun save(context: Context, settings: AppSettings) {
@@ -26,6 +32,7 @@ object SettingsStore {
             .putInt("decimal_places", settings.decimalPlaces.coerceIn(0, 9))
             .putString("z0", settings.z0.toString())
             .putString("announce_level", settings.announceLevel)
+            .putBoolean("send_diagnostics", settings.sendDiagnostics)
             .apply()
     }
 }

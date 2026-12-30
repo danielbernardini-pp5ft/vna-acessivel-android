@@ -16,6 +16,7 @@ class NanoVna(
     private val transport: Transport,
     private val defaultTimeout: Double = DEFAULT_TIMEOUT,
     private val fixedSweepWaitMs: Long = FIXED_SWEEP_WAIT_MS,
+    private val protocolLogger: ((String, String, Long, String) -> Unit)? = null,
 ) : Device {
 
     private var currentInfo = DeviceInfo()
@@ -69,7 +70,7 @@ class NanoVna(
             ""
         })
         val helpText = cleanProbeText(try {
-            command("help")
+            command("help", 5.0)
         } catch (_: VnaException) {
             ""
         })
@@ -111,14 +112,14 @@ class NanoVna(
         var model = parseModel(infoText)
             ?: fallbackModel?.takeIf { it.isNotBlank() }
             ?: "desconhecido"
-        if (isFixed101Console(infoText, helpText, currentSweep, model) &&
-            !model.lowercase().contains("nanovna")
-        ) {
-            // Fingerprint do console do NanoVNA-F original: sem info/help,
-            // sweep responde 3 números com 101 pontos.
+        val fixed101 = isFixed101Console(infoText, helpText, currentSweep, model)
+        if (fixed101 && !model.lowercase().contains("nanovna")) {
+            // Fingerprint do console do NanoVNA-F original: sem comando scan,
+            // sweep responde 3 números com 101 pontos e help lista pause/resume.
             model = "NanoVNA-F"
         }
-        val firmware = firstLine(versionText) ?: "desconhecido"
+        val firmware = firstLine(versionText)
+            ?: if (fixed101) "original (sem comando version)" else "desconhecido"
         currentInfo = DeviceInfo(
             model = model,
             firmware = firmware,
@@ -658,14 +659,17 @@ class NanoVna(
 
     @Synchronized
     private fun command(command: String, timeout: Double? = null): String {
+        val started = System.nanoTime()
         val raw = try {
             transport.resetInputBuffer()
             transport.write((command + "\r").toByteArray(Charsets.US_ASCII))
             transport.readUntil(PROMPT, timeout ?: defaultTimeout)
         } catch (exc: TransportTimeout) {
+            notifyProtocol(command, started, "", "erro: ${exc.message ?: "tempo esgotado"}")
             throw DeviceException(exc.message ?: "Tempo esgotado.")
         } catch (exc: TransportException) {
             connected = false
+            notifyProtocol(command, started, "", "erro: ${exc.message ?: "falha de comunicação"}")
             throw DeviceException(exc.message ?: "Falha de comunicação.")
         }
         val text = String(raw, Charsets.US_ASCII).replace("\r", "\n")
@@ -677,7 +681,23 @@ class NanoVna(
             if (stripped == command) continue
             lines.add(stripped)
         }
-        return lines.joinToString("\n")
+        val response = lines.joinToString("\n")
+        notifyProtocol(command, started, response, "")
+        return response
+    }
+
+    private fun notifyProtocol(
+        command: String,
+        startedNanos: Long,
+        response: String,
+        note: String,
+    ) {
+        val logger = protocolLogger ?: return
+        val durationMs = (System.nanoTime() - startedNanos) / 1_000_000L
+        try {
+            logger(command, response, durationMs, note)
+        } catch (_: Exception) {
+        }
     }
 
     private fun buildCapabilities(
@@ -802,8 +822,14 @@ class NanoVna(
             val isOriginalF = Regex("nanovna[-_ ]?f($|\\s|virtual|_|\\.)").containsMatchIn(modelLower) &&
                 !Regex("(^|[^a-z0-9])(v2|v3|f2|f3|plus)([^a-z0-9]|$)").containsMatchIn(modelLower)
             if (isOriginalF) return true
-            return helpText.isBlank() && infoText.isBlank() &&
-                parseSweepTriplet(currentSweep)?.third == 101
+            // O firmware original imprime a lista de comandos em help (pause,
+            // resume, sweep, data, cal), não tem scan e responde 101 pontos.
+            if (parseSweepTriplet(currentSweep)?.third == 101) return true
+            val helpLower = helpText.lowercase()
+            val helpHasPause = Regex("\\bpause\\b").containsMatchIn(helpLower)
+            val helpHasResume = Regex("\\bresume\\b").containsMatchIn(helpLower)
+            val helpHasSweep = Regex("\\bsweep\\b").containsMatchIn(helpLower)
+            return helpHasPause && helpHasResume && helpHasSweep
         }
 
         private val MULTIPLIERS = mapOf(
@@ -830,7 +856,7 @@ class NanoVna(
             val lower = cleaned.lowercase()
             if (cleaned.isEmpty()) return null
             if (!lower.contains("nanovna") && listOf(
-                    "virtual", "usb serial", "serial", "comport", "chibios", "cdc",
+                    "virtual", "usb serial", "serial", "comport", "virtual comport", "chibios", "cdc",
                 ).any { lower == it || lower.contains(it) }
             ) {
                 return null

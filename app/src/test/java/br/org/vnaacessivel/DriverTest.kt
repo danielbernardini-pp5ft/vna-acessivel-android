@@ -86,10 +86,11 @@ class DriverTest {
         val driver = NanoVna(transport, fixedSweepWaitMs = 10L)
         val info = driver.connect()
         assertEquals("NanoVNA-F", info.model)
-        assertEquals("desconhecido", info.firmware)
+        assertEquals("original (sem comando version)", info.firmware)
         assertEquals("", info.serial)
         assertEquals("", info.infoText)
-        assertEquals("", info.helpText)
+        assertTrue(info.helpText.contains("pause"))
+        assertTrue(info.helpText.contains("sweep"))
         assertTrue(info.identified)
         val caps = driver.capabilities
         assertFalse(caps.supportsScan)
@@ -133,11 +134,11 @@ class DriverTest {
 
     @Test
     fun recognizesOriginalNanoVnaFByProtocolEvenWithGenericUsbModel() {
-        val transport = NanoVnaFTransport("DEEPELEC")
+        val transport = NanoVnaFTransport("USB Serial Device (COM5)")
         val driver = NanoVna(transport, fixedSweepWaitMs = 10L)
         val info = driver.connect()
         assertEquals("NanoVNA-F", info.model)
-        assertEquals("desconhecido", info.firmware)
+        assertEquals("original (sem comando version)", info.firmware)
         assertFalse(driver.capabilities.supportsSweepPoints)
         assertEquals(101, driver.capabilities.minPoints)
         assertEquals(101, driver.capabilities.maxPoints)
@@ -370,6 +371,12 @@ class DriverTest {
         assertEquals("", NanoVna.cleanProbeText("usage: data [array]"))
         assertEquals("Model: NanoVNA-H4", NanoVna.cleanProbeText("Model: NanoVNA-H4"))
         assertTrue(NanoVna.isFixed101Console("", "", "50000 1000000000 101", "desconhecido"))
+        assertTrue(NanoVna.isFixed101Console(
+            "",
+            NANO_VNA_F_HELP,
+            "50000 1000000000 101",
+            "desconhecido",
+        ))
         assertFalse(NanoVna.isFixed101Console(
             "Model: NanoVNA-F_V2\nFrequency: 50k ~ 3GHz",
             "scan sweep cal data",
@@ -496,6 +503,20 @@ class DriverTest {
      * nada, sweep imprime usage ao aplicar a faixa e os dados só ficam novos
      * depois que a varredura em segundo plano termina.
      */
+    companion object {
+        // Lista real resumida do firmware original: tem pause/resume/sweep,
+        // mas não tem scan; help não é vazio.
+        private const val NANO_VNA_F_HELP =
+            "There are all commands\r\n" +
+                "data: usage: data [array]\r\n" +
+                "sweep: usage: sweep {start(Hz)} [stop] [points]\r\n" +
+                "pause: usage: pause\r\n" +
+                "resume: usage: resume\r\n" +
+                "cal: usage: cal [load|open|short|thru|isoln|done|reset|on|off|in]\r\n" +
+                "save: usage: save {id}\r\n" +
+                "recall: usage: recall {id}\r\n"
+    }
+
     private class NanoVnaFTransport(
         override val fallbackModel: String = "NanoVNA-F Virtual COMPort",
     ) : Transport, DeviceIdentityHint {
@@ -535,7 +556,7 @@ class DriverTest {
             val response = when {
                 command == "info" || command == "version" || command == "SN" ->
                     "Command not recognised."
-                command == "help" -> ""
+                command == "help" -> NANO_VNA_F_HELP
                 command == "sweep" -> "$sweepStart $sweepStop 101"
                 command.startsWith("sweep ") -> {
                     val parts = command.split(Regex("\\s+"))

@@ -10,8 +10,16 @@ val defaultUpdateManifestUrl =
 val updateManifestUrl = (project.findProperty("vnaUpdateUrl") as String?)?.trim()?.takeIf { it.isNotEmpty() }
     ?: defaultUpdateManifestUrl
 val escapedUpdateManifestUrl = updateManifestUrl.replace("\\", "\\\\").replace("\"", "\\\"")
-val vnaVersionCode = (project.findProperty("vnaVersionCode") as String?)?.toIntOrNull() ?: 8
-val vnaVersionName = (project.findProperty("vnaVersionName") as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: "0.4.5"
+// URL do serviço de relatórios de erro (Worker no Cloudflare).
+// Padrão: Worker do projeto; pode ser trocada com -PvnaDiagnosticsUrl=... ou VNA_DIAGNOSTICS_URL.
+val defaultDiagnosticsEndpoint =
+    "https://vna-acessivel-diagnostics.antennalab.workers.dev/v1/reports"
+val diagnosticsEndpoint = (project.findProperty("vnaDiagnosticsUrl") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+    ?: System.getenv("VNA_DIAGNOSTICS_URL")?.trim()?.takeIf { it.isNotEmpty() }
+    ?: defaultDiagnosticsEndpoint
+val escapedDiagnosticsEndpoint = diagnosticsEndpoint.replace("\\", "\\\\").replace("\"", "\\\"")
+val vnaVersionCode = (project.findProperty("vnaVersionCode") as String?)?.toIntOrNull() ?: 9
+val vnaVersionName = (project.findProperty("vnaVersionName") as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: "0.4.6"
 
 android {
     namespace = "br.org.vnaacessivel"
@@ -25,6 +33,7 @@ android {
         versionName = vnaVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$escapedUpdateManifestUrl\"")
+        buildConfigField("String", "DIAGNOSTICS_ENDPOINT", "\"$escapedDiagnosticsEndpoint\"")
     }
 
     buildFeatures {

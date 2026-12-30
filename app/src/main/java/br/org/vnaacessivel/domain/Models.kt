@@ -120,4 +120,5 @@ data class AppSettings(
     var decimalPlaces: Int = 3,
     var z0: Double = 50.0,
     var announceLevel: String = "normal",
+    var sendDiagnostics: Boolean = true,
 )

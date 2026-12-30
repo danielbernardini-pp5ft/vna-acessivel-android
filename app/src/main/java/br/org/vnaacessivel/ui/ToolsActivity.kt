@@ -75,6 +75,9 @@ class ToolsActivity : AppCompatActivity() {
         findViewById<Button>(R.id.buttonSdCard).setOnClickListener {
             startActivity(android.content.Intent(this, SdCardActivity::class.java))
         }
+        findViewById<Button>(R.id.buttonReports).setOnClickListener {
+            startActivity(android.content.Intent(this, DiagnosticsActivity::class.java))
+        }
         findViewById<Button>(R.id.buttonDiagnostic).setOnClickListener { onDiagnostic() }
         findViewById<Button>(R.id.buttonCheckUpdate).setOnClickListener {
             startActivity(android.content.Intent(this, UpdateActivity::class.java))

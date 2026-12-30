@@ -72,6 +72,11 @@
             android:parentActivityName=".ui.ToolsActivity" />
 
         <activity
+            android:name=".ui.DiagnosticsActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.ToolsActivity" />
+
+        <activity
             android:name=".ui.SettingsActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />
@@ -83,6 +88,11 @@
 
         <service
             android:name=".updater.UpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".diagnostics.DiagnosticsUploadJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 

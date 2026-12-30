@@ -3,6 +3,7 @@ package br.org.vnaacessivel.ui
 import android.os.Bundle
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
@@ -14,6 +15,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var decimalsField: EditText
     private lateinit var z0Field: EditText
     private lateinit var announceSpinner: Spinner
+    private lateinit var sendDiagnosticsCheck: CheckBox
     private lateinit var statusText: TextView
     private val levels = listOf("normal", "curto", "nenhum")
 
@@ -25,6 +27,7 @@ class SettingsActivity : AppCompatActivity() {
         decimalsField = findViewById(R.id.decimalsField)
         z0Field = findViewById(R.id.z0Field)
         announceSpinner = findViewById(R.id.announceSpinner)
+        sendDiagnosticsCheck = findViewById(R.id.checkSendDiagnostics)
         statusText = findViewById(R.id.statusText)
 
         announceSpinner.adapter = ArrayAdapter(
@@ -43,6 +46,7 @@ class SettingsActivity : AppCompatActivity() {
         z0Field.setText(if (settings.z0 % 1.0 == 0.0) settings.z0.toLong().toString() else settings.z0.toString())
         val index = levels.indexOf(settings.announceLevel)
         announceSpinner.setSelection(if (index >= 0) index else 0)
+        sendDiagnosticsCheck.isChecked = settings.sendDiagnostics
     }
 
     private fun onSave() {
@@ -61,9 +65,11 @@ class SettingsActivity : AppCompatActivity() {
             return
         }
         val settings = vnaApp().controller.settings
+        val wasSendingDiagnostics = settings.sendDiagnostics
         settings.decimalPlaces = decimals
         settings.z0 = z0
         settings.announceLevel = levels[announceSpinner.selectedItemPosition.coerceIn(0, levels.size - 1)]
+        settings.sendDiagnostics = sendDiagnosticsCheck.isChecked
         try {
             vnaApp().controller.saveSettings()
         } catch (exc: Exception) {
@@ -72,7 +78,11 @@ class SettingsActivity : AppCompatActivity() {
             showErrorDialog(message)
             return
         }
-        val message = "Configurações aplicadas: $decimals casas decimais, Z0 ${settings.z0} ohms."
+        if (settings.sendDiagnostics && !wasSendingDiagnostics) {
+            vnaApp().diagnostics.requestUpload()
+        }
+        val reportsText = if (settings.sendDiagnostics) "ligados" else "desligados"
+        val message = "Configurações aplicadas: $decimals casas decimais, Z0 ${settings.z0} ohms, relatórios automáticos $reportsText."
         statusText.text = message
         statusText.announce(message)
     }

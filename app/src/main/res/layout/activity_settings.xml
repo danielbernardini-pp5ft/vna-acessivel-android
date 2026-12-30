@@ -68,6 +68,21 @@
                 android:layout_marginBottom="14dp"
                 android:minHeight="48dp" />
 
+            <CheckBox
+                android:id="@+id/checkSendDiagnostics"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                android:minHeight="56dp"
+                android:text="Enviar relatórios de erro automaticamente para o GitHub (recomendado)" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                android:text="Os relatórios incluem versão, aparelho, trocas de protocolo e pilha de erro. Tokens, senhas, e-mails e caminhos pessoais são removidos antes do envio. Relatórios ficam guardados no celular se não houver conexão."
+                android:textSize="14sp" />
+
             <Button
                 android:id="@+id/buttonSaveSettings"
                 android:layout_width="match_parent"

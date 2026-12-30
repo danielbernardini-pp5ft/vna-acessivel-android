@@ -79,6 +79,14 @@
                 android:text="Cartão SD do NanoVNA" />
 
             <Button
+                android:id="@+id/buttonReports"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:minHeight="56dp"
+                android:text="Diagnóstico e relatórios de erro" />
+
+            <Button
                 android:id="@+id/buttonDiagnostic"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

@@ -35,6 +35,17 @@ O endereço padrão do manifesto é:
 
 O manifesto pode ser trocado no build com `-PvnaUpdateUrl=...`. O APK publicado e o APK instalado precisam usar a mesma chave de assinatura. Veja os detalhes em [docs/ATUALIZACOES.md](docs/ATUALIZACOES.md).
 
+## Relatórios automáticos de erro (diagnóstico)
+
+O aplicativo envia relatórios de erro automaticamente para o GitHub, igual ao AntennaLab/Nanolab. A opção **Enviar relatórios de erro automaticamente** já vem **ligada** por padrão e pode ser desligada em **Configurações**.
+
+- Cada relatório inclui versão, aparelho, sistema, conexão USB, últimas trocas de protocolo com o NanoVNA, eventos recentes e pilha de erro. Tokens, senhas, e-mails e caminhos pessoais são removidos antes do envio.
+- Os relatórios são guardados em `filesDir/diagnostics` no celular. Se não houver conexão, ficam pendentes e são reenviados depois (JobService imediato e periódico a cada 6 horas).
+- O Worker `vna-acessivel-diagnostics` recebe os relatórios e cria uma issue com o rótulo `diagnostics` em `danielbernardini-pp5ft/vna-acessivel-android`.
+- Para ver, gerar um relatório manual com prévia, enviar pendentes ou apagar relatórios locais, abra **Ferramentas > Diagnóstico e relatórios de erro**.
+- Para baixar e analisar as issues: `cd tools/diagnostics && npm install && npm run fetch` (ou `node fetch-reports.mjs`).
+- O endereço do serviço pode ser trocado no build com `-PvnaDiagnosticsUrl=...` ou `VNA_DIAGNOSTICS_URL`.
+
 ## Cartão microSD
 
 O slot microSD do NanoVNA serve para guardar calibrações (`.cal`), medições Touchstone (`.s1p`, `.s2p`), capturas de tela (BMP/TIF), despejo do firmware (`.bin`) e scripts (`.cmd`). O firmware 1.2.44 expõe pelo console USB apenas `sd_list`, `sd_read` e `sd_delete`. Por isso, o aplicativo permite listar, baixar e excluir arquivos, mas não salvar, renomear ou carregar `.cal` no cartão. O download usa o seletor de documentos do Android (SAF) para escolher onde salvar. Nomes de arquivo com espaços ou aspas são recusados, pois o console do NanoVNA separa argumentos por espaço.
@@ -48,7 +59,7 @@ O aplicativo aceita dispositivos USB CDC ACM e prioriza nomes que contenham "Nan
 | Modelo | Suporte | Observações |
 | --- | --- | --- |
 | NanoVNA-H e NanoVNA-H4 | Sim, validado em hardware real no H4 | Usa `scan` quando disponível; `sweep`, `frequencies`, `data 0/1` como alternativa. |
-| NanoVNA-F original | Sim, protocolo implementado e testado em simulador fiel ao firmware | Console sem `info`, `version`, `help` útil, `scan`, `vbat` e cartão SD. Usa **101 pontos fixos**, `sweep início fim` (sem quantidade de pontos), imprime `usage:` mesmo ao aplicar a faixa e responde `Command not recognised.` em `info`/`version`/`SN`. O modelo é reconhecido pelo fingerprint do protocolo, mesmo com nome USB genérico. Antes de cada varredura e coleta de calibração o app pausa a varredura contínua, força uma varredura nova, espera e retoma. Calibração por `cal`, `save` e `recall`. |
+| NanoVNA-F original | Sim, protocolo implementado e testado em simulador fiel ao firmware | Console sem `info`, `version`, `scan`, `vbat` e cartão SD. `help` lista comandos disponíveis (inclui `pause`, `resume`, `sweep`, `data`, `cal`, sem `scan`). Usa **101 pontos fixos**, `sweep início fim` (sem quantidade de pontos), imprime `usage:` mesmo ao aplicar a faixa e responde `Command not recognised.` em `info`/`version`/`SN`. O modelo e o firmware são reconhecidos pelo fingerprint do protocolo (help sem `scan`, `sweep` com 101 pontos), mesmo com nome USB genérico; o firmware aparece como `original (sem comando version)`. Antes de cada varredura e coleta de calibração o app pausa a varredura contínua, força uma varredura nova, espera e retoma. Calibração por `cal`, `save` e `recall`. |
 | NanoVNA-F V2 e F V3 | Sim, protocolo de texto; não validado em hardware real | Usa `info`/`help`; se `scan` não retornar dados, o app usa `sweep` + `frequencies` + `data 0/1`. |
 | NanoVNA-H antigo / clones de console textual | Parcial, não validado | Se o console não informar pontos, o app tenta `sweep` com 3 argumentos e depois com 2 argumentos. |
 | NanoVNA V2, V2 Plus/Plus4, S-A-A-2, LiteVNA, VNA6000 | Não suportado | Usam protocolo binário próprio e exigem driver específico. |

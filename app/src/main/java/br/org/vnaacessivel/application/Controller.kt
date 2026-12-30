@@ -6,6 +6,8 @@ import br.org.vnaacessivel.device.DeviceException
 import br.org.vnaacessivel.device.NanoVna
 import br.org.vnaacessivel.device.SimulatedTransport
 import br.org.vnaacessivel.device.Transport
+import br.org.vnaacessivel.device.UsbCdcTransport
+import br.org.vnaacessivel.diagnostics.DiagnosticsManager
 import br.org.vnaacessivel.domain.AppSettings
 import br.org.vnaacessivel.domain.BatteryStatus
 import br.org.vnaacessivel.domain.DeviceCapabilities
@@ -26,6 +28,7 @@ class AppController(
     val settings: AppSettings,
     private val log: (String, String) -> Unit = { _, _ -> },
     private val settingsSaver: (AppSettings) -> Unit = {},
+    private val diagnostics: DiagnosticsManager? = null,
 ) {
     var device: NanoVna? = null
         private set
@@ -47,8 +50,24 @@ class AppController(
     val isConnected: Boolean
         get() = device != null
 
+    fun reportError(category: String, module: String, description: String, stackTrace: String = "") {
+        try {
+            diagnostics?.submitError(
+                category = category,
+                module = module,
+                description = description,
+                stackTrace = stackTrace,
+                simulatedFlag = lastConnectionMode == "SIMULADOR",
+                autoUpload = settings.sendDiagnostics,
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     fun connectSimulated(): DeviceInfo {
         disconnect()
+        diagnostics?.simulated = true
+        diagnostics?.usbSnapshot = emptyMap()
         val simulated = SimulatedTransport()
         val info = connectTransport(simulated, "SIMULADOR")
         lastConnectionMode = "SIMULADOR"
@@ -57,13 +76,35 @@ class AppController(
 
     fun connectUsb(transport: Transport, label: String = "USB"): DeviceInfo {
         disconnect()
+        diagnostics?.simulated = false
+        diagnostics?.usbSnapshot = (transport as? UsbCdcTransport)?.let { usb ->
+            mapOf(
+                "port" to label,
+                "device_name" to usb.device.deviceName,
+                "vendor_id" to "0x%04x".format(usb.device.vendorId),
+                "product_id" to "0x%04x".format(usb.device.productId),
+                "product" to runCatching { usb.device.productName.orEmpty() }.getOrDefault(""),
+                "manufacturer" to runCatching { usb.device.manufacturerName.orEmpty() }.getOrDefault(""),
+            )
+        } ?: mapOf("port" to label)
+        diagnostics?.event(
+            "usb_connect",
+            "device.usb",
+            "Tentativa de conexão USB em $label.",
+            diagnostics?.usbSnapshot ?: emptyMap(),
+        )
         val info = connectTransport(transport, label)
         lastConnectionMode = "USB"
         return info
     }
 
     private fun connectTransport(transport: Transport, label: String): DeviceInfo {
-        val driver = NanoVna(transport)
+        val driver = NanoVna(
+            transport = transport,
+            protocolLogger = { command, response, durationMs, note ->
+                diagnostics?.protocol(command, response, durationMs, note)
+            },
+        )
         val info = try {
             driver.connect()
         } catch (exc: Exception) {
@@ -71,6 +112,20 @@ class AppController(
             this.transport = null
             this.deviceInfo = null
             this.capabilities = null
+            val message = exc.message ?: exc.javaClass.simpleName
+            val category = when {
+                message.contains("permissão", ignoreCase = true) -> "usb_permission"
+                message.contains("abrir", ignoreCase = true) -> "usb_open"
+                message.contains("reconhecido", ignoreCase = true) ||
+                    message.contains("identificar", ignoreCase = true) -> "device_not_recognized"
+                else -> "usb_connect"
+            }
+            reportError(
+                category,
+                "device.connect",
+                "Falha ao conectar em $label: $message",
+                exc.stackTraceToString(),
+            )
             throw exc
         }
         this.device = driver
@@ -78,6 +133,12 @@ class AppController(
         this.deviceInfo = info
         this.capabilities = driver.capabilities
         this.connectedPort = label
+        diagnostics?.event(
+            "connect_ok",
+            "device.connect",
+            "Conectado a ${info.model}; firmware ${info.firmware}.",
+            mapOf("model" to info.model, "firmware" to info.firmware, "identified" to info.identified.toString()),
+        )
         log("Conectado a ${info.model}; firmware ${info.firmware}.", "info")
         return info
     }
@@ -104,7 +165,19 @@ class AppController(
         cancel: AtomicBoolean? = null,
     ): Measurement {
         val driver = device ?: throw DeviceException("Conecte o equipamento antes de medir.")
-        val points = driver.scan(config, progress, cancel)
+        val points = try {
+            driver.scan(config, progress, cancel)
+        } catch (exc: br.org.vnaacessivel.device.OperationCancelledException) {
+            throw exc
+        } catch (exc: Exception) {
+            reportError(
+                "scan_error",
+                "device.scan",
+                "Falha na varredura (${config.points} pontos): ${exc.message ?: exc.javaClass.simpleName}",
+                exc.stackTraceToString(),
+            )
+            throw exc
+        }
         val result = Measurement(
             config = config,
             points = points,
@@ -128,11 +201,25 @@ class AppController(
         cancel: AtomicBoolean? = null,
     ): Measurement {
         val driver = device ?: throw DeviceException("Conecte o equipamento antes de medir S21.")
-        val points = driver.scan(config, progress, cancel)
+        val points = try {
+            driver.scan(config, progress, cancel)
+        } catch (exc: br.org.vnaacessivel.device.OperationCancelledException) {
+            throw exc
+        } catch (exc: Exception) {
+            reportError(
+                "scan_error",
+                "device.scan_s21",
+                "Falha na varredura S21 (${config.points} pontos): ${exc.message ?: exc.javaClass.simpleName}",
+                exc.stackTraceToString(),
+            )
+            throw exc
+        }
         if (points.isEmpty() || points.any { it.s21 == null }) {
-            throw DeviceException(
+            val exc = DeviceException(
                 "O equipamento não retornou dados de transmissão S21 para esta medição."
             )
+            reportError("scan_error", "device.scan_s21", exc.message.orEmpty(), exc.stackTraceToString())
+            throw exc
         }
         val result = Measurement(
             config = config,

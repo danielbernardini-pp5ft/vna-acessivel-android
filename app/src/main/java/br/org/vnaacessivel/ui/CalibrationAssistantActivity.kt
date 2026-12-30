@@ -541,6 +541,12 @@ class CalibrationAssistantActivity : AppCompatActivity() {
 
     private fun onStepError(step: CalibrationStepKind, exc: Exception) {
         val message = exc.message ?: "Erro durante o passo ${step.label}."
+        app().controller.reportError(
+            category = "calibration_error",
+            module = "calibration.assistant",
+            description = "Erro no passo ${step.label}: $message",
+            stackTrace = exc.stackTraceToString(),
+        )
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
             busy = false
