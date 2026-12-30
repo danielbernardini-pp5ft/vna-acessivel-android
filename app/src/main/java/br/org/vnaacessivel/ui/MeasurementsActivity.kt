@@ -17,6 +17,7 @@ import br.org.vnaacessivel.application.formatAnalysis
 import br.org.vnaacessivel.domain.formatMeasurementSummary
 import br.org.vnaacessivel.domain.formatPointWithS21
 import br.org.vnaacessivel.domain.groupDelaySecondsAtPoint
+import br.org.vnaacessivel.domain.minSwrPoint
 
 class MeasurementsActivity : AppCompatActivity() {
 
@@ -114,7 +115,13 @@ class MeasurementsActivity : AppCompatActivity() {
         }
         buttonPrev.isEnabled = measurement.points.isNotEmpty()
         buttonNext.isEnabled = measurement.points.isNotEmpty()
-        selectIndex(0, announceText = false)
+        val best = minSwrPoint(measurement.points)
+        val initialIndex = if (best != null) {
+            measurement.points.indexOf(best.first).coerceAtLeast(0)
+        } else {
+            0
+        }
+        selectIndex(initialIndex, announceText = false)
     }
 
     private fun selectIndex(index: Int, announceText: Boolean) {

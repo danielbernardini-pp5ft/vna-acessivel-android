@@ -18,8 +18,8 @@ val diagnosticsEndpoint = (project.findProperty("vnaDiagnosticsUrl") as String?)
     ?: System.getenv("VNA_DIAGNOSTICS_URL")?.trim()?.takeIf { it.isNotEmpty() }
     ?: defaultDiagnosticsEndpoint
 val escapedDiagnosticsEndpoint = diagnosticsEndpoint.replace("\\", "\\\\").replace("\"", "\\\"")
-val vnaVersionCode = (project.findProperty("vnaVersionCode") as String?)?.toIntOrNull() ?: 12
-val vnaVersionName = (project.findProperty("vnaVersionName") as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: "0.4.9"
+val vnaVersionCode = (project.findProperty("vnaVersionCode") as String?)?.toIntOrNull() ?: 13
+val vnaVersionName = (project.findProperty("vnaVersionName") as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: "0.4.10"
 
 android {
     namespace = "br.org.vnaacessivel"

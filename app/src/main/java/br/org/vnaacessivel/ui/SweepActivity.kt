@@ -14,7 +14,9 @@ import br.org.vnaacessivel.device.OperationCancelledException
 import br.org.vnaacessivel.domain.SweepConfig
 import br.org.vnaacessivel.domain.allProfiles
 import br.org.vnaacessivel.domain.formatFrequencyHz
+import br.org.vnaacessivel.domain.formatPointWithS21
 import br.org.vnaacessivel.domain.formatSwr
+import br.org.vnaacessivel.domain.groupDelaySecondsAtPoint
 import br.org.vnaacessivel.domain.minSwrPoint
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -160,6 +162,7 @@ class SweepActivity : AppCompatActivity() {
                     buttonStart.isEnabled = true
                     buttonCancel.isEnabled = false
                     val best = minSwrPoint(measurement.points)
+                    val decimals = vnaApp().controller.settings.decimalPlaces
                     val message = buildString {
                         append("Varredura concluída com ${measurement.points.size} pontos.")
                         if (best != null) {
@@ -169,13 +172,29 @@ class SweepActivity : AppCompatActivity() {
                                     " MHz."
                             )
                         }
-                        append(" Abra Medições para consultar os resultados.")
+                        append(" Abra Medições para consultar todos os pontos.")
                     }
                     statusText.text = message
                     statusText.announce(message)
+                    val bestIndex = if (best != null) {
+                        measurement.points.indexOf(best.first)
+                    } else {
+                        -1
+                    }
+                    val values = if (best != null && bestIndex >= 0) {
+                        val groupDelay = if (best.first.s21 != null) {
+                            groupDelaySecondsAtPoint(measurement.points, bestIndex)
+                        } else {
+                            null
+                        }
+                        " Ponto de menor ROE: " +
+                            formatPointWithS21(best.first, measurement.z0, decimals, groupDelay) + "."
+                    } else {
+                        ""
+                    }
                     resultText.text = "Faixa: ${formatFrequencyHz(measurement.config.startHz)} a " +
                         formatFrequencyHz(measurement.config.stopHz) +
-                        "; pontos: ${measurement.points.size}."
+                        "; pontos: ${measurement.points.size}.$values"
                 }
             } catch (exc: OperationCancelledException) {
                 runOnUiThread {
