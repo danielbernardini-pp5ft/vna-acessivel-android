@@ -10,8 +10,8 @@ val defaultUpdateManifestUrl =
 val updateManifestUrl = (project.findProperty("vnaUpdateUrl") as String?)?.trim()?.takeIf { it.isNotEmpty() }
     ?: defaultUpdateManifestUrl
 val escapedUpdateManifestUrl = updateManifestUrl.replace("\\", "\\\\").replace("\"", "\\\"")
-val vnaVersionCode = (project.findProperty("vnaVersionCode") as String?)?.toIntOrNull() ?: 7
-val vnaVersionName = (project.findProperty("vnaVersionName") as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: "0.4.4"
+val vnaVersionCode = (project.findProperty("vnaVersionCode") as String?)?.toIntOrNull() ?: 8
+val vnaVersionName = (project.findProperty("vnaVersionName") as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: "0.4.5"
 
 android {
     namespace = "br.org.vnaacessivel"

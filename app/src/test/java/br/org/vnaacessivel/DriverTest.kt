@@ -83,11 +83,13 @@ class DriverTest {
     @Test
     fun connectsAndScansOriginalNanoVnaF() {
         val transport = NanoVnaFTransport()
-        val driver = NanoVna(transport)
+        val driver = NanoVna(transport, fixedSweepWaitMs = 10L)
         val info = driver.connect()
         assertEquals("NanoVNA-F", info.model)
         assertEquals("desconhecido", info.firmware)
         assertEquals("", info.serial)
+        assertEquals("", info.infoText)
+        assertEquals("", info.helpText)
         assertTrue(info.identified)
         val caps = driver.capabilities
         assertFalse(caps.supportsScan)
@@ -103,14 +105,22 @@ class DriverTest {
         assertEquals(101, points.size)
         assertEquals(87_500_000L, points.first().frequencyHz)
         assertEquals(108_000_000L, points.last().frequencyHz)
+        assertEquals(syntheticS11(87_500_000L).re, points.first().s11.re, 1e-4)
         assertTrue(points.all { it.s21 != null })
         assertTrue(transport.calls.contains("sweep 87500000 108000000"))
         assertFalse(transport.calls.contains("sweep 87500000 108000000 101"))
+        assertTrue(transport.calls.contains("pause"))
+        assertTrue(transport.calls.contains("resume"))
         assertTrue(transport.calls.contains("frequencies"))
         assertTrue(transport.calls.contains("data 0"))
         assertTrue(transport.calls.contains("data 1"))
+        val pauseIndex = transport.calls.indexOfLast { it == "pause" }
+        assertTrue(pauseIndex > 0)
+        assertTrue(transport.calls.indexOf("data 0") > pauseIndex)
+        assertTrue(transport.calls.indexOf("data 1") > pauseIndex)
 
-        driver.applySweepConfig(SweepConfig(3_000_000, 30_000_000, 101))
+        val applied = driver.applySweepConfig(SweepConfig(3_000_000, 30_000_000, 101))
+        assertEquals("", applied)
         assertTrue(transport.calls.contains("sweep 3000000 30000000"))
         assertFalse(transport.calls.contains("sweep 3000000 30000000 101"))
         val error = assertThrows(DeviceException::class.java) {
@@ -118,6 +128,50 @@ class DriverTest {
         }
         assertTrue(error.message!!.contains("101"))
         assertTrue(error.message!!.contains("fixa"))
+        driver.disconnect()
+    }
+
+    @Test
+    fun recognizesOriginalNanoVnaFByProtocolEvenWithGenericUsbModel() {
+        val transport = NanoVnaFTransport("DEEPELEC")
+        val driver = NanoVna(transport, fixedSweepWaitMs = 10L)
+        val info = driver.connect()
+        assertEquals("NanoVNA-F", info.model)
+        assertEquals("desconhecido", info.firmware)
+        assertFalse(driver.capabilities.supportsSweepPoints)
+        assertEquals(101, driver.capabilities.minPoints)
+        assertEquals(101, driver.capabilities.maxPoints)
+        driver.disconnect()
+    }
+
+    @Test
+    fun calibrationSequenceOnOriginalNanoVnaFReadsFreshSweep() {
+        val transport = NanoVnaFTransport()
+        val driver = NanoVna(transport, fixedSweepWaitMs = 10L)
+        driver.connect()
+        driver.applySweepConfig(SweepConfig(87_500_000, 108_000_000, 101))
+        driver.calReset()
+        assertEquals("", driver.readCalStatus())
+        driver.calOpen()
+        assertEquals(true, transport.lastCalFresh)
+        assertEquals("open", driver.readCalStatus())
+        driver.calShort()
+        assertEquals("open short", driver.readCalStatus())
+        driver.calLoad()
+        assertEquals("load open short", driver.readCalStatus())
+        driver.calDone()
+        assertEquals("load Es Er cal'ed", driver.readCalStatus())
+        driver.calOff()
+        assertEquals("load Es Er", driver.readCalStatus())
+        driver.calOn()
+        assertEquals("load Es Er cal'ed", driver.readCalStatus())
+        driver.saveCalibration(4)
+        driver.loadCalibration(4)
+        assertTrue(transport.calls.contains("save 4"))
+        assertTrue(transport.calls.contains("recall 4"))
+        val points = driver.scan(SweepConfig(87_500_000, 108_000_000, 101))
+        assertEquals(101, points.size)
+        assertTrue(points.all { it.s21 != null })
         driver.disconnect()
     }
 
@@ -312,6 +366,16 @@ class DriverTest {
         assertNull(NanoVna.cleanModelName("Virtual COMPort"))
         assertEquals(Triple(50_000L, 1_500_000_000L, 101),
             NanoVna.parseSweepTriplet("50000 1500000000 101"))
+        assertEquals("", NanoVna.cleanProbeText("Command not recognised."))
+        assertEquals("", NanoVna.cleanProbeText("usage: data [array]"))
+        assertEquals("Model: NanoVNA-H4", NanoVna.cleanProbeText("Model: NanoVNA-H4"))
+        assertTrue(NanoVna.isFixed101Console("", "", "50000 1000000000 101", "desconhecido"))
+        assertFalse(NanoVna.isFixed101Console(
+            "Model: NanoVNA-F_V2\nFrequency: 50k ~ 3GHz",
+            "scan sweep cal data",
+            "50000 3000000000 101",
+            "NanoVNA-F_V2",
+        ))
 
         assertEquals(50_000L to 1_500_000_000L,
             NanoVna.parseFrequencyRange("Frequency: 50k ~ 1.5GHz"))
@@ -426,14 +490,28 @@ class DriverTest {
         }
     }
 
-    private class NanoVnaFTransport : Transport, DeviceIdentityHint {
+    /**
+     * Reproduz o console do NanoVNA-F original conforme o firmware flyoob:
+     * info/version/SN respondem "Command not recognised.", help não imprime
+     * nada, sweep imprime usage ao aplicar a faixa e os dados só ficam novos
+     * depois que a varredura em segundo plano termina.
+     */
+    private class NanoVnaFTransport(
+        override val fallbackModel: String = "NanoVNA-F Virtual COMPort",
+    ) : Transport, DeviceIdentityHint {
         var open = false
         private var pending = ByteArray(0)
         private var sweepStart = 50_000L
-        private var sweepStop = 1_500_000_000L
+        private var sweepStop = 1_000_000_000L
+        private var measuredStart = sweepStart
+        private var measuredStop = sweepStop
+        private var pendingStart = sweepStart
+        private var pendingStop = sweepStop
+        private var sweepStartedAtNanos = 0L
+        private val calFlags = linkedSetOf<String>()
+        var lastCalFresh: Boolean? = null
         val calls = mutableListOf<String>()
 
-        override val fallbackModel: String = "NanoVNA-F Virtual COMPort"
         override val isOpen: Boolean
             get() = open
 
@@ -455,29 +533,47 @@ class DriverTest {
             val command = String(data, Charsets.US_ASCII).trim()
             calls.add(command)
             val response = when {
+                command == "info" || command == "version" || command == "SN" ->
+                    "Command not recognised."
+                command == "help" -> ""
                 command == "sweep" -> "$sweepStart $sweepStop 101"
                 command.startsWith("sweep ") -> {
                     val parts = command.split(Regex("\\s+"))
-                    if (parts.size == 3) {
+                    if (parts.size >= 3) {
                         sweepStart = parts[1].toLong()
                         sweepStop = parts[2].toLong()
-                        ""
-                    } else {
-                        "usage: sweep {start} {stop}"
+                        pendingStart = sweepStart
+                        pendingStop = sweepStop
+                        sweepStartedAtNanos = System.nanoTime()
+                    }
+                    "usage: sweep {start(Hz)} [stop(Hz)]\r\n\tsweep {start|stop|center|span|cw} {freq(Hz)}"
+                }
+                command == "pause" -> ""
+                command == "resume" -> {
+                    pendingStart = sweepStart
+                    pendingStop = sweepStop
+                    sweepStartedAtNanos = System.nanoTime()
+                    ""
+                }
+                command == "frequencies" -> frequencies(sweepStart, sweepStop).joinToString("\r\n")
+                command == "data 0" -> {
+                    val (start, stop) = freshMeasuredRange()
+                    frequencies(start, stop).joinToString("\r\n") { frequency ->
+                        val s11 = syntheticS11(frequency)
+                        String.format(java.util.Locale.US, "%.6f %.6f", s11.re, s11.im)
                     }
                 }
-                command == "frequencies" -> frequencies().joinToString("\r\n")
-                command == "data 0" -> frequencies().joinToString("\r\n") { frequency ->
-                    val s11 = syntheticS11(frequency)
-                    String.format(java.util.Locale.US, "%.6f %.6f", s11.re, s11.im)
+                command == "data 1" -> {
+                    val (start, stop) = freshMeasuredRange()
+                    frequencies(start, stop).joinToString("\r\n") { frequency ->
+                        val s21 = syntheticS21(frequency)
+                        String.format(java.util.Locale.US, "%.6f %.6f", s21.re, s21.im)
+                    }
                 }
-                command == "data 1" -> frequencies().joinToString("\r\n") { frequency ->
-                    val s21 = syntheticS21(frequency)
-                    String.format(java.util.Locale.US, "%.6f %.6f", s21.re, s21.im)
-                }
-                command == "cal" -> "load open short thru isoln Es Er Et cal'ed"
-                command.startsWith("cal ") -> ""
-                else -> ""
+                command == "cal" -> calStatusText()
+                command.startsWith("cal ") -> calCommand(command)
+                command.startsWith("save ") || command.startsWith("recall ") -> ""
+                else -> "Command not recognised."
             }
             // O NanoVNA-F original ecoa o comando digitado antes de responder.
             pending = (command + "\r\n" + response + "\r\nch> ").toByteArray(Charsets.US_ASCII)
@@ -491,8 +587,53 @@ class DriverTest {
             return result
         }
 
-        private fun frequencies(): List<Long> =
-            (0 until 101).map { sweepStart + ((sweepStop - sweepStart) * it) / 100 }
+        private fun freshMeasuredRange(): Pair<Long, Long> {
+            if (System.nanoTime() - sweepStartedAtNanos >= 5_000_000L) {
+                measuredStart = pendingStart
+                measuredStop = pendingStop
+            }
+            return measuredStart to measuredStop
+        }
+
+        private fun calCommand(command: String): String {
+            val sub = command.split(Regex("\\s+")).getOrNull(1) ?: return ""
+            when (sub) {
+                "open", "short", "load", "thru", "isoln" -> {
+                    freshMeasuredRange()
+                    lastCalFresh = System.nanoTime() - sweepStartedAtNanos >= 5_000_000L
+                    calFlags.add(sub)
+                }
+                "done" -> {
+                    if ("open" in calFlags && "short" in calFlags) {
+                        calFlags.remove("open")
+                        calFlags.remove("short")
+                        calFlags.add("es")
+                        calFlags.add("er")
+                    }
+                    if ("thru" in calFlags) {
+                        calFlags.remove("thru")
+                        calFlags.add("et")
+                    }
+                    calFlags.add("caled")
+                }
+                "reset" -> calFlags.clear()
+                "on" -> calFlags.add("caled")
+                "off" -> calFlags.remove("caled")
+            }
+            return ""
+        }
+
+        private fun calStatusText(): String {
+            val order = listOf(
+                "load" to "load", "open" to "open", "short" to "short",
+                "thru" to "thru", "isoln" to "isoln", "es" to "Es", "er" to "Er",
+                "et" to "Et", "caled" to "cal'ed",
+            )
+            return order.filter { it.first in calFlags }.joinToString(" ") { it.second }
+        }
+
+        private fun frequencies(start: Long, stop: Long): List<Long> =
+            (0 until 101).map { start + ((stop - start) * it) / 100 }
     }
 
     private class ScriptedTransport(

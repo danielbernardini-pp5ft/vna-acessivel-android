@@ -15,6 +15,7 @@ import kotlin.math.max
 class NanoVna(
     private val transport: Transport,
     private val defaultTimeout: Double = DEFAULT_TIMEOUT,
+    private val fixedSweepWaitMs: Long = FIXED_SWEEP_WAIT_MS,
 ) : Device {
 
     private var currentInfo = DeviceInfo()
@@ -55,31 +56,33 @@ class NanoVna(
     fun identify(): DeviceInfo {
         // Modelos e firmwares diferentes podem não ter todos os comandos de
         // identificação. Tenta cada um sem impedir a conexão dos demais.
-        val infoText = try {
+        // O NanoVNA-F original responde "Command not recognised." aos comandos
+        // que não existem. Essas respostas de erro não são dados do equipamento.
+        val infoText = cleanProbeText(try {
             command("info")
         } catch (_: VnaException) {
             ""
-        }
-        val versionText = try {
+        })
+        val versionText = cleanProbeText(try {
             command("version")
         } catch (_: VnaException) {
             ""
-        }
-        val helpText = try {
+        })
+        val helpText = cleanProbeText(try {
             command("help")
         } catch (_: VnaException) {
             ""
-        }
+        })
         val currentSweep = try {
             command("sweep")
         } catch (_: VnaException) {
             ""
         }
-        val serialNumber = try {
+        val serialNumber = cleanProbeText(try {
             command("SN")
         } catch (_: VnaException) {
             ""
-        }
+        })
         var identified = infoText.isNotEmpty() || versionText.isNotEmpty() || helpText.isNotEmpty() ||
             parseSweepTriplet(currentSweep) != null
         if (!identified) {
@@ -104,9 +107,17 @@ class NanoVna(
             )
         }
         val fallbackModel = cleanModelName((transport as? DeviceIdentityHint)?.fallbackModel)
-        val model = parseModel(infoText)
+            ?.takeIf { it.lowercase().contains("nanovna") || it.lowercase().contains("vna") }
+        var model = parseModel(infoText)
             ?: fallbackModel?.takeIf { it.isNotBlank() }
             ?: "desconhecido"
+        if (isFixed101Console(infoText, helpText, currentSweep, model) &&
+            !model.lowercase().contains("nanovna")
+        ) {
+            // Fingerprint do console do NanoVNA-F original: sem info/help,
+            // sweep responde 3 números com 101 pontos.
+            model = "NanoVNA-F"
+        }
         val firmware = firstLine(versionText) ?: "desconhecido"
         currentInfo = DeviceInfo(
             model = model,
@@ -193,19 +204,19 @@ class NanoVna(
     fun calReset(): String = command("cal reset")
 
     @Synchronized
-    fun calOpen(): String = command("cal open", max(defaultTimeout, CAL_TIMEOUT))
+    fun calOpen(): String = fixedCalCommand("cal open")
 
     @Synchronized
-    fun calShort(): String = command("cal short", max(defaultTimeout, CAL_TIMEOUT))
+    fun calShort(): String = fixedCalCommand("cal short")
 
     @Synchronized
-    fun calLoad(): String = command("cal load", max(defaultTimeout, CAL_TIMEOUT))
+    fun calLoad(): String = fixedCalCommand("cal load")
 
     @Synchronized
-    fun calThru(): String = command("cal thru", max(defaultTimeout, CAL_TIMEOUT))
+    fun calThru(): String = fixedCalCommand("cal thru")
 
     @Synchronized
-    fun calIsolation(): String = command("cal isoln", max(defaultTimeout, CAL_TIMEOUT))
+    fun calIsolation(): String = fixedCalCommand("cal isoln")
 
     @Synchronized
     fun calDone(): String = command("cal done", max(defaultTimeout, CAL_TIMEOUT))
@@ -359,13 +370,13 @@ class NanoVna(
             throw DeviceException("Conecte o equipamento antes de aplicar a faixa de frequência.")
         }
         validateConfig(config)
-        val sweepCommand = if (currentCapabilities.supportsSweepPoints) {
-            "sweep ${config.startHz} ${config.stopHz} ${config.points}"
-        } else {
-            // NanoVNA-F original: o comando sweep aceita apenas início e fim; usa 101 pontos fixos.
-            "sweep ${config.startHz} ${config.stopHz}"
+        if (currentCapabilities.supportsSweepPoints) {
+            return command("sweep ${config.startHz} ${config.stopHz} ${config.points}")
         }
-        return command(sweepCommand)
+        // NanoVNA-F original: sweep aceita só início e fim, usa 101 pontos fixos
+        // e imprime o texto de usage depois de aplicar a faixa. Esse texto não é erro.
+        val response = command("sweep ${config.startHz} ${config.stopHz}")
+        return if (looksLikeCommandError(response)) "" else response
     }
 
     @Synchronized
@@ -440,33 +451,119 @@ class NanoVna(
 
     @Synchronized
     private fun sweepAndData(config: SweepConfig, cancel: AtomicBoolean?): List<SweepPoint> {
-        val withPoints = currentCapabilities.supportsSweepPoints
+        if (!currentCapabilities.supportsSweepPoints) {
+            return fixedSweepAndData(config, cancel)
+        }
         val timeout = max(3.0, config.points * 0.02)
-        if (withPoints) {
-            val sweepResponse = command("sweep ${config.startHz} ${config.stopHz} ${config.points}")
-            checkCancel(cancel)
-            if (looksLikeCommandError(sweepResponse)) {
-                // Firmwares fixos (como o NanoVNA-F original) usam sweep com dois argumentos.
-                command("sweep ${config.startHz} ${config.stopHz}")
-                checkCancel(cancel)
-            }
-        } else {
+        val sweepResponse = command("sweep ${config.startHz} ${config.stopHz} ${config.points}")
+        checkCancel(cancel)
+        if (looksLikeCommandError(sweepResponse)) {
+            // Firmwares fixos (como o NanoVNA-F original) usam sweep com dois argumentos.
             command("sweep ${config.startHz} ${config.stopHz}")
             checkCancel(cancel)
         }
         var frequencies = readFrequencies(timeout)
-        if (withPoints && frequencies.size != config.points) {
+        if (frequencies.size != config.points) {
             // Alguns firmwares ignoram a quantidade de pontos; tenta novamente sem ela.
             command("sweep ${config.startHz} ${config.stopHz}")
             checkCancel(cancel)
             val retry = readFrequencies(max(timeout, frequencies.size * 0.02))
-            if (retry.size == config.points) {
-                frequencies = retry
-            } else if (frequencies.size != config.points) {
+            if (retry.size == config.points || frequencies.size != config.points) {
                 frequencies = retry
             }
         }
-        val dataResponse = command("data 0", max(3.0, frequencies.size * 0.02))
+        val gammas = readGammaData(max(3.0, frequencies.size * 0.02))
+        return finishPoints(config, frequencies, gammas, cancel)
+    }
+
+    /**
+     * Varredura do NanoVNA-F original: o firmware faz uma varredura contínua
+     * em segundo plano e não tem o comando scan. Para obter dados novos:
+     * pausa, aplica a faixa, retoma, espera uma varredura completa e pausa
+     * antes de ler frequências e dados. Depois retoma a tela do aparelho.
+     */
+    private fun fixedSweepAndData(
+        config: SweepConfig,
+        cancel: AtomicBoolean?,
+    ): List<SweepPoint> {
+        try {
+            command("pause")
+            val toggle = temporaryStart(config.startHz, config.stopHz)
+            if (toggle != null) {
+                command("sweep $toggle ${config.stopHz}")
+            }
+            command("sweep ${config.startHz} ${config.stopHz}")
+            command("resume")
+            waitFixedSweep(cancel)
+            command("pause")
+            val frequencies = readFrequencies(max(5.0, config.points * 0.02))
+            checkCancel(cancel)
+            val gammas = readGammaData(max(5.0, frequencies.size * 0.02))
+            checkCancel(cancel)
+            return finishPoints(config, frequencies, gammas, cancel)
+        } finally {
+            try {
+                command("resume")
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /**
+     * Antes de coletar um padrão no NanoVNA-F original, força uma varredura
+     * nova para não copiar dados antigos do padrão anterior.
+     */
+    private fun refreshFixedSweepForCollect() {
+        try {
+            command("pause")
+        } catch (_: Exception) {
+        }
+        val triplet = runCatching { parseSweepTriplet(command("sweep")) }.getOrNull()
+        if (triplet != null && triplet.first < triplet.second) {
+            val start = triplet.first
+            val stop = triplet.second
+            val toggle = temporaryStart(start, stop)
+            if (toggle != null) {
+                runCatching { command("sweep $toggle $stop") }
+            }
+            runCatching { command("sweep $start $stop") }
+        }
+        try {
+            command("resume")
+        } catch (_: Exception) {
+        }
+        waitFixedSweep(null)
+    }
+
+    private fun fixedCalCommand(commandName: String): String {
+        if (currentCapabilities.minPoints == 101 && currentCapabilities.maxPoints == 101 &&
+            !currentCapabilities.supportsSweepPoints
+        ) {
+            refreshFixedSweepForCollect()
+        }
+        return command(commandName, max(defaultTimeout, CAL_TIMEOUT))
+    }
+
+    private fun temporaryStart(start: Long, stop: Long): Long? = when {
+        start + 1 < stop -> start + 1
+        start > 50_000L -> start - 1
+        else -> null
+    }
+
+    private fun waitFixedSweep(cancel: AtomicBoolean?) {
+        if (fixedSweepWaitMs <= 0) return
+        val deadline = System.nanoTime() + fixedSweepWaitMs * 1_000_000L
+        while (true) {
+            checkCancel(cancel)
+            val remainingMs = (deadline - System.nanoTime()) / 1_000_000L
+            if (remainingMs <= 0) break
+            Thread.sleep(minOf(remainingMs, 50L))
+        }
+        checkCancel(cancel)
+    }
+
+    private fun readGammaData(timeout: Double): MutableList<Complex> {
+        val dataResponse = command("data 0", timeout)
         val gammas = mutableListOf<Complex>()
         for (line in dataResponse.split("\n")) {
             val tokens = line.replace(",", " ").split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -480,6 +577,15 @@ class NanoVna(
                 throw DeviceException("Resposta de dados inválida: ${line.trim()}")
             }
         }
+        return gammas
+    }
+
+    private fun finishPoints(
+        config: SweepConfig,
+        frequencies: List<Long>,
+        gammas: List<Complex>,
+        cancel: AtomicBoolean?,
+    ): List<SweepPoint> {
         checkCancel(cancel)
         if (frequencies.size != config.points) {
             val extra = if (frequencies.size == 101 && !currentCapabilities.supportsScan &&
@@ -583,7 +689,6 @@ class NanoVna(
         val modelLower = model.lowercase()
         val hasNanoVnaModel = modelLower.contains("nanovna") || infoText.lowercase().contains("nanovna")
         val sweepTriplet = parseSweepTriplet(currentSweep)
-        val hasInfoText = infoText.isNotBlank()
         val hasHelpText = helpText.isNotBlank()
         val isOriginalF = Regex("nanovna[-_ ]?f($|\\s|virtual|_|\\.)").containsMatchIn(modelLower) &&
             !Regex("(^|[^a-z0-9])(v2|v3|f2|f3|plus)([^a-z0-9]|$)").containsMatchIn(modelLower)
@@ -598,8 +703,7 @@ class NanoVna(
         var minPoints = 2
         var maxPoints: Int? = null
         var validated = false
-        val fixed101 = (isOriginalF && !supportsScan) ||
-            (!supportsScan && !hasInfoText && !hasHelpText && sweepTriplet?.third == 101)
+        val fixed101 = isFixed101Console(infoText, helpText, currentSweep, model)
         if (fixed101) {
             minPoints = 101
             maxPoints = 101
@@ -610,9 +714,9 @@ class NanoVna(
                 "Equipamento de console com 101 pontos fixos (NanoVNA-F original): " +
                     "usa sweep com início e fim, sem comando scan, e lê S21 por data 1."
             )
-            if (isOriginalF) {
+            if (isOriginalF || modelLower.contains("nanovna")) {
                 notes.add(
-                    "Faixa típica do NanoVNA-F original: 50 kHz a 1,5 GHz; " +
+                    "Faixa típica do NanoVNA-F original: 50 kHz a 1 GHz ou 1,5 GHz conforme o firmware; " +
                         "o firmware não informa a faixa e o app não bloqueia frequências."
                 )
             }
@@ -667,7 +771,40 @@ class NanoVna(
         val PROMPT = "ch>".toByteArray(Charsets.US_ASCII)
         const val DEFAULT_TIMEOUT = 3.0
         const val CAL_TIMEOUT = 10.0
+        const val FIXED_SWEEP_WAIT_MS = 1500L
         private const val MAX_SD_FILE_BYTES = 32L * 1024L * 1024L
+
+        /** Remove respostas de comando não reconhecido usadas como sonda. */
+        fun cleanProbeText(raw: String): String {
+            val lines = raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+            if (lines.isEmpty()) return ""
+            val allErrors = lines.all { line ->
+                val lower = line.lowercase()
+                lower.startsWith("usage") ||
+                    lower.contains("not recognised") ||
+                    lower.contains("not recognized") ||
+                    lower.contains("unknown command") ||
+                    lower.contains("incorrect command parameter") ||
+                    lower.startsWith("error")
+            }
+            return if (allErrors) "" else raw.trim()
+        }
+
+        fun isFixed101Console(
+            infoText: String,
+            helpText: String,
+            currentSweep: String,
+            model: String,
+        ): Boolean {
+            val supportsScan = Regex("\\bscan\\b").containsMatchIn(helpText)
+            if (supportsScan) return false
+            val modelLower = model.lowercase()
+            val isOriginalF = Regex("nanovna[-_ ]?f($|\\s|virtual|_|\\.)").containsMatchIn(modelLower) &&
+                !Regex("(^|[^a-z0-9])(v2|v3|f2|f3|plus)([^a-z0-9]|$)").containsMatchIn(modelLower)
+            if (isOriginalF) return true
+            return helpText.isBlank() && infoText.isBlank() &&
+                parseSweepTriplet(currentSweep)?.third == 101
+        }
 
         private val MULTIPLIERS = mapOf(
             "" to 1.0,
