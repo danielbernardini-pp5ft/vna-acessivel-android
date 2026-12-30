@@ -22,6 +22,7 @@ class NanoVna(
     private var currentInfo = DeviceInfo()
     private var currentCapabilities = DeviceCapabilities()
     private var connected = false
+    private var sweepPausedForCal = false
 
     override val capabilities: DeviceCapabilities
         get() = currentCapabilities
@@ -47,6 +48,7 @@ class NanoVna(
 
     override fun disconnect() {
         connected = false
+        sweepPausedForCal = false
         try {
             transport.close()
         } catch (_: Exception) {
@@ -109,17 +111,21 @@ class NanoVna(
         }
         val fallbackModel = cleanModelName((transport as? DeviceIdentityHint)?.fallbackModel)
             ?.takeIf { it.lowercase().contains("nanovna") || it.lowercase().contains("vna") }
-        var model = parseModel(infoText)
-            ?: fallbackModel?.takeIf { it.isNotBlank() }
-            ?: "desconhecido"
+        val infoModel = parseModel(infoText)
+        val versionModel = parseModel(versionText)
+        var model = when {
+            infoModel != null && !infoModel.equals("nanovna", ignoreCase = true) -> infoModel
+            versionModel != null -> versionModel
+            infoModel != null -> infoModel
+            else -> fallbackModel?.takeIf { it.isNotBlank() } ?: "desconhecido"
+        }
         val fixed101 = isFixed101Console(infoText, helpText, currentSweep, model)
         if (fixed101 && !model.lowercase().contains("nanovna")) {
             // Fingerprint do console do NanoVNA-F original: sem comando scan,
             // sweep responde 3 números com 101 pontos e help lista pause/resume.
             model = "NanoVNA-F"
         }
-        val firmware = firstLine(versionText)
-            ?: if (fixed101) "original (sem comando version)" else "desconhecido"
+        val firmware = parseFirmware(versionText, fixed101)
         currentInfo = DeviceInfo(
             model = model,
             firmware = firmware,
@@ -186,8 +192,57 @@ class NanoVna(
         return sorted
     }
 
+    private fun shouldManageSweepForCal(): Boolean {
+        val caps = currentCapabilities
+        if (caps.minPoints == 101 && caps.maxPoints == 101 && !caps.supportsSweepPoints) {
+            return true
+        }
+        val helpLower = currentInfo.helpText.lowercase()
+        return isOriginalFModel(currentInfo.model) &&
+            Regex("\\bpause\\b").containsMatchIn(helpLower) &&
+            Regex("\\bresume\\b").containsMatchIn(helpLower) &&
+            Regex("\\bsweep\\b").containsMatchIn(helpLower)
+    }
+
+    private fun resumeSweepAfterCal() {
+        if (!sweepPausedForCal) return
+        try {
+            command("resume")
+        } catch (_: Exception) {
+        }
+        sweepPausedForCal = false
+    }
+
     @Synchronized
-    fun readCalStatus(): String = command("cal")
+    fun readCalStatus(): String {
+        if (!shouldManageSweepForCal()) return command("cal")
+        if (!sweepPausedForCal) {
+            try {
+                command("pause")
+                sweepPausedForCal = true
+            } catch (_: Exception) {
+            }
+        }
+        var lastError: DeviceException? = null
+        try {
+            // O firmware 1.0.2 do NanoVNA-F pode demorar a responder ao estado
+            // da calibração enquanto a varredura contínua está ativa.
+            repeat(2) { attempt ->
+                try {
+                    return command("cal", max(defaultTimeout, CAL_TIMEOUT))
+                } catch (exc: DeviceException) {
+                    lastError = exc
+                    val message = (exc.message ?: "").lowercase()
+                    if ("tempo esgotado" !in message && "timeout" !in message) throw exc
+                    if (attempt == 0) Thread.sleep(500L)
+                }
+            }
+            if (lastError != null) throw lastError!!
+            return ""
+        } finally {
+            resumeSweepAfterCal()
+        }
+    }
 
     /** Lê a tensão da bateria pelo comando vbat do firmware, quando disponível. */
     @Synchronized
@@ -202,7 +257,7 @@ class NanoVna(
     }
 
     @Synchronized
-    fun calReset(): String = command("cal reset")
+    fun calReset(): String = command("cal reset", max(defaultTimeout, CAL_TIMEOUT))
 
     @Synchronized
     fun calOpen(): String = fixedCalCommand("cal open")
@@ -517,32 +572,48 @@ class NanoVna(
     private fun refreshFixedSweepForCollect() {
         try {
             command("pause")
+            sweepPausedForCal = true
         } catch (_: Exception) {
+            sweepPausedForCal = false
         }
         val triplet = runCatching { parseSweepTriplet(command("sweep")) }.getOrNull()
         if (triplet != null && triplet.first < triplet.second) {
             val start = triplet.first
             val stop = triplet.second
+            val points = triplet.third
             val toggle = temporaryStart(start, stop)
-            if (toggle != null) {
-                runCatching { command("sweep $toggle $stop") }
+            if (currentCapabilities.supportsSweepPoints) {
+                if (toggle != null) runCatching { command("sweep $toggle $stop $points") }
+                runCatching { command("sweep $start $stop $points") }
+            } else {
+                if (toggle != null) runCatching { command("sweep $toggle $stop") }
+                runCatching { command("sweep $start $stop") }
             }
-            runCatching { command("sweep $start $stop") }
         }
         try {
             command("resume")
+            sweepPausedForCal = false
         } catch (_: Exception) {
         }
         waitFixedSweep(null)
+        // Deixa a varredura pausada durante a coleta/consulta de calibração.
+        try {
+            command("pause")
+            sweepPausedForCal = true
+        } catch (_: Exception) {
+            sweepPausedForCal = false
+        }
     }
 
     private fun fixedCalCommand(commandName: String): String {
-        if (currentCapabilities.minPoints == 101 && currentCapabilities.maxPoints == 101 &&
-            !currentCapabilities.supportsSweepPoints
-        ) {
-            refreshFixedSweepForCollect()
+        val manageSweep = shouldManageSweepForCal()
+        if (manageSweep) refreshFixedSweepForCollect()
+        return try {
+            command(commandName, max(defaultTimeout, CAL_TIMEOUT))
+        } catch (exc: Exception) {
+            if (manageSweep) resumeSweepAfterCal()
+            throw exc
         }
-        return command(commandName, max(defaultTimeout, CAL_TIMEOUT))
     }
 
     private fun temporaryStart(start: Long, stop: Long): Long? = when {
@@ -740,6 +811,14 @@ class NanoVna(
                         "o firmware não informa a faixa e o app não bloqueia frequências."
                 )
             }
+        } else if (isOriginalF) {
+            // Firmware 1.0.2 do NanoVNA-F: tem scan e sweep com pontos, mas o
+            // limite de pontos do F original é 101.
+            maxPoints = 101
+            notes.add(
+                "NanoVNA-F original: limite de 101 pontos por varredura; " +
+                    "a varredura contínua é pausada durante a calibração."
+            )
         } else if (!hasHelpText && (hasNanoVnaModel || sweepTriplet != null)) {
             // Console textual sem help: comandos cal e data 1 existem nos firmwares NanoVNA.
             supportsCal = true
@@ -790,7 +869,7 @@ class NanoVna(
     companion object {
         val PROMPT = "ch>".toByteArray(Charsets.US_ASCII)
         const val DEFAULT_TIMEOUT = 3.0
-        const val CAL_TIMEOUT = 10.0
+        const val CAL_TIMEOUT = 15.0
         const val FIXED_SWEEP_WAIT_MS = 1500L
         private const val MAX_SD_FILE_BYTES = 32L * 1024L * 1024L
 
@@ -810,6 +889,30 @@ class NanoVna(
             return if (allErrors) "" else raw.trim()
         }
 
+        fun isOriginalFModel(model: String): Boolean {
+            val modelLower = model.lowercase()
+            return Regex("nanovna[-_ ]?f($|\\s|virtual|_|\\.)").containsMatchIn(modelLower) &&
+                !Regex("(^|[^a-z0-9])(v2|v3|f2|f3|plus)([^a-z0-9]|$)").containsMatchIn(modelLower)
+        }
+
+        fun parseFirmware(versionText: String, fixed101: Boolean = false): String {
+            val text = versionText.trim()
+            if (text.isNotEmpty()) {
+                val patterns = listOf(
+                    Regex("Firmware\\s+([^\\s,;]+)", RegexOption.IGNORE_CASE),
+                    Regex("Version\\s*[:=]\\s*([^\\s,;]+)", RegexOption.IGNORE_CASE),
+                )
+                for (pattern in patterns) {
+                    val match = pattern.find(text)
+                    if (match != null) return match.groupValues[1].trim()
+                }
+                val line = text.split("\n").firstOrNull { it.trim().isNotEmpty() }
+                    ?.trim()?.trimStart(':')?.trim()
+                if (!line.isNullOrEmpty()) return line
+            }
+            return if (fixed101) "original (sem comando version)" else "desconhecido"
+        }
+
         fun isFixed101Console(
             infoText: String,
             helpText: String,
@@ -818,9 +921,7 @@ class NanoVna(
         ): Boolean {
             val supportsScan = Regex("\\bscan\\b").containsMatchIn(helpText)
             if (supportsScan) return false
-            val modelLower = model.lowercase()
-            val isOriginalF = Regex("nanovna[-_ ]?f($|\\s|virtual|_|\\.)").containsMatchIn(modelLower) &&
-                !Regex("(^|[^a-z0-9])(v2|v3|f2|f3|plus)([^a-z0-9]|$)").containsMatchIn(modelLower)
+            val isOriginalF = isOriginalFModel(model)
             if (isOriginalF) return true
             // O firmware original imprime a lista de comandos em help (pause,
             // resume, sweep, data, cal), não tem scan e responde 101 pontos.
@@ -844,7 +945,18 @@ class NanoVna(
             if (match == null) {
                 match = Regex("Board\\s*:\\s*(.+)", RegexOption.IGNORE_CASE).find(infoText)
             }
-            return match?.groupValues?.get(1)?.trim()
+            if (match != null) return match.groupValues[1].trim()
+            val modelPattern = Regex(
+                "\\b(NanoVNA(?:[\\s_-]?H\\s*4|[\\s_-]?H|[\\s_-]?F(?:[\\s_-]*V[23])?|" +
+                    "[\\s_-]?V2(?:\\s*Plus4(?:\\s*Pro)?|\\s*Plus5|\\s*Plus)?)?|" +
+                    "S-?A-?A-?2N?|SAA-?2N?|LiteVNA(?:\\s*\\d+)?|TinyVNA)\\b",
+                RegexOption.IGNORE_CASE,
+            )
+            for (line in infoText.split("\n")) {
+                val found = modelPattern.find(line)
+                if (found != null) return found.groupValues[1].trim()
+            }
+            return null
         }
 
         /** Limpa descrições USB genéricas e sufixos como "Virtual COMPort". */

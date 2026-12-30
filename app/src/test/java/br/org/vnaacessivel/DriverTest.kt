@@ -497,6 +497,134 @@ class DriverTest {
         }
     }
 
+    @Test
+    fun connectsAndCalibratesNanoVnaFFirmware102FromRealReport() {
+        val transport = NanoVnaFV102Transport()
+        val driver = NanoVna(transport, fixedSweepWaitMs = 10L)
+        val info = driver.connect()
+        assertEquals("NanoVNA-F", info.model)
+        assertEquals("1.0.2", info.firmware)
+        val caps = driver.capabilities
+        assertTrue(caps.supportsScan)
+        assertTrue(caps.supportsSweepPoints)
+        assertEquals(101, caps.maxPoints)
+        assertEquals(2, caps.minPoints)
+        driver.applySweepConfig(SweepConfig(136_000_000, 174_000_000, 101))
+        driver.calReset()
+        assertEquals("", driver.readCalStatus())
+        transport.calls.clear()
+        driver.calOpen()
+        assertEquals("cal open", transport.calls.last())
+        assertEquals("pause", transport.calls[transport.calls.size - 2])
+        assertEquals("open", driver.readCalStatus())
+        assertEquals("resume", transport.calls.last())
+        driver.calShort()
+        assertEquals("open short", driver.readCalStatus())
+        driver.calLoad()
+        assertEquals("load open short", driver.readCalStatus())
+        driver.calDone()
+        assertTrue(driver.readCalStatus().contains("cal'ed"))
+        assertTrue(transport.calls.contains("pause"))
+        assertTrue(transport.calls.contains("resume"))
+        driver.disconnect()
+    }
+
+    private class NanoVnaFV102Transport : Transport {
+        private var open = false
+        private var pending = ByteArray(0)
+        private var sweepStart = 143000L
+        private var sweepStop = 149000L
+        private var sweepPoints = 301
+        private val calFlags = linkedSetOf<String>()
+        val calls = mutableListOf<String>()
+
+        override val isOpen: Boolean
+            get() = open
+
+        override fun open() {
+            open = true
+            pending = ByteArray(0)
+        }
+
+        override fun close() {
+            open = false
+        }
+
+        override fun resetInputBuffer() {
+            pending = ByteArray(0)
+        }
+
+        override fun write(data: ByteArray) {
+            if (!open) throw TransportException("Equipamento desconectado.")
+            val command = String(data, Charsets.US_ASCII).trim()
+            calls.add(command)
+            val response = when {
+                command == "info" -> "NanoVNA Shell"
+                command == "version" ->
+                    ":      NanoVNA-F 4.3\" HW2.3 HW3.1 Version:    Firmware 1.0.2 by BH5HNU " +
+                        "Build time: May 22 2021 - 18:14:12 CST Project:    https://github.com/flyoob/NanoVNA-F"
+                command == "help" ->
+                    "Commands: scan scan_bin data frequencies freq sweep power offset bandwidth " +
+                        "saveconfig clearconfig test touchcal touchtest pause resume cal save recall " +
+                        "trace marker edelay capture vbat reset vbat_offset transform threshold help info version"
+                command == "SN" -> "SN?"
+                command == "sweep" -> "$sweepStart $sweepStop $sweepPoints"
+                command.startsWith("sweep ") -> {
+                    val parts = command.split(Regex("\\s+"))
+                    if (parts.size >= 4) {
+                        sweepStart = parts[1].toLong()
+                        sweepStop = parts[2].toLong()
+                        sweepPoints = parts[3].toInt()
+                    }
+                    ""
+                }
+                command == "pause" || command == "resume" -> ""
+                command == "cal" -> {
+                    val order = listOf(
+                        "load" to "load", "open" to "open", "short" to "short",
+                        "thru" to "thru", "isoln" to "isoln", "es" to "Es",
+                        "er" to "Er", "et" to "Et", "caled" to "cal'ed",
+                    )
+                    order.filter { it.first in calFlags }.joinToString(" ") { it.second }
+                }
+                command.startsWith("cal ") -> {
+                    val sub = command.split(Regex("\\s+"))[1]
+                    when (sub) {
+                        "open", "short", "load", "thru", "isoln" -> calFlags.add(sub)
+                        "done" -> {
+                            if ("open" in calFlags && "short" in calFlags) {
+                                calFlags.remove("open")
+                                calFlags.remove("short")
+                                calFlags.add("es")
+                                calFlags.add("er")
+                            }
+                            if ("thru" in calFlags) {
+                                calFlags.remove("thru")
+                                calFlags.add("et")
+                            }
+                            calFlags.add("caled")
+                        }
+                        "reset" -> calFlags.clear()
+                        "on" -> calFlags.add("caled")
+                        "off" -> calFlags.remove("caled")
+                    }
+                    ""
+                }
+                command == "vbat" -> "4192 mV"
+                else -> "Command not recognised."
+            }
+            pending = (response + "\r\nch> ").toByteArray(Charsets.US_ASCII)
+        }
+
+        override fun readUntil(marker: ByteArray, timeoutSeconds: Double): ByteArray {
+            if (!open) throw TransportException("Equipamento desconectado.")
+            if (pending.isEmpty()) throw TransportTimeout("Tempo esgotado.")
+            val result = pending
+            pending = ByteArray(0)
+            return result
+        }
+    }
+
     /**
      * Reproduz o console do NanoVNA-F original conforme o firmware flyoob:
      * info/version/SN respondem "Command not recognised.", help não imprime
